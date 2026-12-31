@@ -18,6 +18,7 @@ Use a page number or a site name when you can: the answer gets faster and more e
 
 - **Quotes** come from your saved pages. The app checks that each quote really is there. Open the page to see it in context.
 - *No quote from a page backs this answer*, shown above the answer, means you should not rely on it without checking.
+- *This used a page that was removed* stands where an answer was, if one of its pages was [reported](results.md) or its site blocked. Your question stays.
 - The steps above the answer show what was looked up.
 - **The answers can be incomplete or wrong.** Treat them as a hint where to look, not as a finding.
 

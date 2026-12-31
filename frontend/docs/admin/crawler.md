@@ -6,8 +6,20 @@ addresses for you to review. It is off until you press **Start**.
 ## Before the first run
 
 1. **Load the list from Ahmia**, so that known abuse sites are never opened.
-2. Check the **Stop terms**. A site with one of them in a title or heading is blocked, and that page is not saved.
+2. Check the **Stop terms**. A site with one of them in a title or heading is blocked, and that page is not saved. **The terms at the start are
+   English only**: add those of the languages you work with. They also apply to scrapes of users, see [Settings](settings.md).
 3. Set the hours and the number of requests per day. The start value is 2,000.
+
+## The abuse list
+
+**Load the list from Ahmia** downloads it through Tor. Load it again now and then. If you have a list of your own, or Ahmia cannot be reached, open
+**Upload a list of your own** and choose a text file:
+
+- one MD5 hash of an onion address per line, as Ahmia publishes it, at most 400,000 lines. Never upload readable addresses: such a file is refused;
+- it replaces the file uploaded before, not the list from Ahmia. Both are used together;
+- an uploaded list can be replaced but not removed.
+
+Saved pages of sites on a new list are [hidden](hidden-pages.md) at once.
 
 ## Add sites
 
@@ -19,7 +31,7 @@ the box, each with its reason below.
 | discovered | Found through a link. Never visited until you approve it |
 | approved | Is visited |
 | paused | Stopped by you, or after repeated failures |
-| blocked | Is never visited |
+| blocked | Is never visited, by scrapes of users neither. Its saved pages are [hidden](hidden-pages.md) |
 
 ## Limits for each site
 

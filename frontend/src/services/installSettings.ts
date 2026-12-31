@@ -6,6 +6,10 @@ import type { LimitName, LimitValue } from './limits'
 export type Settings = About & Record<LimitName, LimitValue> & {
   /** Onion sites are opened only when the abuse list is loaded */
   require_blocklist: boolean
+  /** The stop terms of the crawler apply to scrapes of users too */
+  stop_terms_for_users: boolean
+  /** The agent @linking may compare two forum accounts */
+  account_comparison: boolean
   /** Set on the server and only shown. It is refused if it is sent back */
   active_scrapes_ceiling: number
 }

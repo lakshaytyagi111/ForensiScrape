@@ -106,9 +106,11 @@ type Props = {
   error: unknown
   /** Shown while something keeps trying in the background */
   retrying?: boolean
+  /** Instead of the usual text for this status */
+  text?: string
 }
 
-export default function ErrorPage({ error, retrying }: Props) {
+export default function ErrorPage({ error, retrying, text: ownText }: Props) {
   const status = typeof error === 'number' ? error : error instanceof ApiError ? error.status : 500
   const { icon: Icon, title, text, actions } = PAGES[status] ?? PAGES[status >= 500 ? 500 : 400]
 
@@ -117,7 +119,7 @@ export default function ErrorPage({ error, retrying }: Props) {
       <Icon className="h-10 w-10 text-muted-foreground" />
       {status > 0 && <p className="mt-6 text-sm font-medium text-muted-foreground">Error {status}</p>}
       <h1 className="mt-2 text-2xl font-semibold">{title}</h1>
-      <p className="mt-3 max-w-md text-sm text-muted-foreground">{text}</p>
+      <p className="mt-3 max-w-md text-sm text-muted-foreground">{ownText ?? text}</p>
       {retrying && <p className="mt-3 text-sm">Trying again automatically…</p>}
       <div className="mt-8 flex flex-wrap justify-center gap-3">
         {actions.map((name, i) => (

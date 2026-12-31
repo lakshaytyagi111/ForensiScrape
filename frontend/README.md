@@ -28,7 +28,10 @@ npm test                         # unit tests
 - `src/services/alerts.ts`: the one loop that asks for alerts. Call `refreshAlerts()` after something changed them.
 - `src/services/limits.ts`: limits per user. Show a refused scrape or question with `refusal(error)`.
 - `src/services/setupToken.ts`: the token of a setup link. Never store, log or send it in an address.
-- `src/pages/Admin.tsx`: users, settings and log, one component each.
+- `src/pages/Admin.tsx`: users, settings, hidden pages, cases and log, one component each.
+- `src/services/removedPages.ts`: hidden pages and their deletion. A person types the number of pages; never fill it in or send it again
+  by itself. Never show an administrator the title, address or content of a hidden page.
+- `src/components/ConfirmDialog.tsx`: questions in a dialog, with the focus and errors handled.
 - `src/components/RelatedSites.tsx`: possible mirrors and clones.
 - `src/pages/ErrorPage.tsx`: the page for every error status. A page that cannot load its data returns
   `<ErrorPage error={failure} />`. `public/error.html` is for errors of nginx itself.

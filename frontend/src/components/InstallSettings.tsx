@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from 'react'
-import type { FormEvent } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
+import type { FormEvent, ReactNode } from 'react'
 import { useLoad } from '../hooks/useLoad'
 import ErrorPage from '../pages/ErrorPage'
 import { ApiError } from '../services/api'
@@ -105,6 +105,22 @@ function Form({ initial }: { initial: Settings }) {
           </section>
 
           <section className="space-y-4">
+            <h2 className="text-lg font-semibold">What is opened, saved and compared</h2>
+            <Switch label="Open onion sites only when the abuse list is loaded" checked={draft.require_blocklist} onChange={require_blocklist => change({ require_blocklist })}>
+              Without a list, no onion site is opened. If you switch this off and no list is loaded, <strong>known abuse sites are not blocked</strong>.
+              A loaded list is always used. Load it on the <AppLink className="underline" href="/crawler">crawler page</AppLink>.
+            </Switch>
+            <Switch label="Use the stop terms for scrapes of users too" checked={draft.stop_terms_for_users} onChange={stop_terms_for_users => change({ stop_terms_for_users })}>
+              A page with a stop term in its title, description or headings is not saved. The user is told, and the site is not blocked. The crawler
+              always uses the terms. They are on its <AppLink className="underline" href="/crawler">page</AppLink>.
+            </Switch>
+            <Switch label="Allow comparing forum accounts" checked={draft.account_comparison} onChange={account_comparison => change({ account_comparison })}>
+              Administrators can then ask the agent <code>@linking</code> whether two forum accounts may belong to one person. That processes personal data:
+              check first whether your law allows it. If this is off, the agent refuses. Earlier comparisons stay.
+            </Switch>
+          </section>
+
+          <section className="space-y-4">
             <div>
               <h2 className="text-lg font-semibold">Limits for each user</h2>
               <p className="text-sm text-muted-foreground">
@@ -124,5 +140,18 @@ function Form({ initial }: { initial: Settings }) {
         </form>
       </CardContent>
     </Card>
+  )
+}
+
+function Switch({ label, checked, onChange, children }: { label: string; checked: boolean; onChange: (on: boolean) => void; children: ReactNode }) {
+  const id = useId()
+  return (
+    <div className="space-y-1 text-sm">
+      <label className="flex items-start gap-2">
+        <input type="checkbox" className="mt-1" aria-describedby={id} checked={checked} onChange={e => onChange(e.target.checked)} />
+        {label}
+      </label>
+      <p id={id} className="pl-6 text-muted-foreground">{children}</p>
+    </div>
   )
 }

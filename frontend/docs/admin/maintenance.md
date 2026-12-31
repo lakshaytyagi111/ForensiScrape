@@ -8,6 +8,9 @@
 To restore, stop the app and put all three back. Keep them together: the data cannot be opened without the passwords.
 The copy holds everything, including private chats, so protect it.
 
+**Pages deleted for good are still in older backups, and restoring one brings them back.** Write down their numbers first, and delete them again afterwards: see
+[Hidden pages](hidden-pages.md).
+
 ## Update
 
 1. Stop the app and make a backup.
@@ -59,8 +62,9 @@ one. Keep the old folder until you are sure. It holds private data, so delete it
 
 ## Remove data
 
-Chats, cases and watches can be deleted in the app. **Saved pages, accounts and the request log cannot**: there is no function
-for it, and nothing is deleted after a certain time. Someone with access to the database has to do it.
+Chats, cases and watches can be deleted in the app, except cases on hold. An administrator can delete saved pages for good once they are hidden: see
+[Hidden pages](hidden-pages.md), also for what stays. **Accounts and the request log cannot be deleted**: there is no function for it. Someone with access to
+the database has to do it. Nothing is deleted after a certain time.
 
 To start again with nothing, stop the app, make a backup if you need one, and delete `.local\data`,
 `.local\db-root-password.txt` and `.env` in the `backend` folder, always all three. Then run `start.cmd` again. **This removes all accounts and saved pages.**

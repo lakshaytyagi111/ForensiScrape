@@ -16,6 +16,8 @@ export type Turn = {
   steps: { kind: string; detail: string }[] | null
   output: Reply | Output | null // a Reply from the investigator
   error: string | null
+  /** It used a page that was hidden or deleted since. Only the question is left */
+  removed?: boolean
 }
 
 const LOOKUPS: Record<string, string> = {
@@ -48,8 +50,9 @@ export default function ChatTurn({ turn, onChange }: { turn: Turn; onChange: () 
           <p className="animate-pulse">{turn.status === 'queued' ? 'Waiting for its turn…' : 'Working…'}</p>
         </div>
       )}
-      {turn.status === 'cancelled' && <p className="italic text-muted-foreground">Stopped.</p>}
-      {turn.error && <p className="text-danger">{turn.error}</p>}
+      {turn.removed && !isActive(turn) && <p className="italic text-muted-foreground">This used a page that was removed.</p>}
+      {turn.status === 'cancelled' && !turn.removed && <p className="italic text-muted-foreground">Stopped.</p>}
+      {turn.error && !turn.removed && <p className="text-danger">{turn.error}</p>}
       {turn.output && turn.agent !== 'investigator' && <AgentProposal turn={turn} onChange={onChange} />}
       {turn.output && turn.agent === 'investigator' && (
         <div className="max-w-[95%] space-y-3">

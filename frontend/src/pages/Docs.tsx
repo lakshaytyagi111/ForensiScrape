@@ -8,7 +8,7 @@ const FILES = import.meta.glob('../../docs/**/*.md', { query: '?raw', import: 'd
 const GROUPS: [string, string[]][] = [
   ['Getting started', ['README', 'getting-started/install-windows', 'getting-started/install-docker', 'getting-started/install-other', 'getting-started/first-run']],
   ['Using it', ['using/scraping', 'using/results', 'using/chat', 'using/cases', 'using/alerts']],
-  ['For administrators', ['admin/users', 'admin/crawler', 'admin/agents', 'admin/settings', 'admin/maintenance']],
+  ['For administrators', ['admin/users', 'admin/hidden-pages', 'admin/crawler', 'admin/agents', 'admin/settings', 'admin/maintenance']],
   ['Help', ['help/troubleshooting', 'help/safety']],
 ]
 const ORDER = GROUPS.flatMap(([, pages]) => pages)

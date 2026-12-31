@@ -9,6 +9,9 @@ An administrator finds these under **Administration**, **Settings**. They work a
 | Operator, Contact | Who runs this installation and how to reach them. Needed before you add users or open registration |
 | Contact for abuse reports, Purpose | Optional |
 | People can create an account themselves | Off at first. See [Users](users.md) |
+| Open onion sites only when the abuse list is loaded | On. If you switch it off and no list is loaded, known abuse sites are not blocked. A loaded [list](crawler.md) is always used |
+| Use the stop terms for scrapes of users too | On. A page with a [stop term](crawler.md) in its title, description or headings is not saved. The site is not blocked |
+| Allow comparing forum accounts | Whether `@linking` of the [agents](agents.md) works. Off in a new installation; one that already used forum maps keeps it on. It processes personal data, so check your law first |
 | Scrapes an hour | 60 for each user, counted over the last 60 minutes |
 | Scrapes a day | 300 for each user, until midnight of the database |
 | Scrapes at the same time | 5 for each user, waiting or running |

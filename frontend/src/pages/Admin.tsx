@@ -1,12 +1,14 @@
+import AdminCases from '../components/AdminCases'
 import AdminLog from '../components/AdminLog'
 import AppLink from '../components/AppLink'
+import HiddenPages from '../components/HiddenPages'
 import InstallSettings from '../components/InstallSettings'
 import Users from '../components/Users'
 import type { UserInfo } from '../services/types'
 import ErrorPage from './ErrorPage'
 
-const TABS = ['users', 'settings', 'log'] as const
-const NAMES = { users: 'Users', settings: 'Settings', log: 'Log' }
+const TABS = ['users', 'settings', 'pages', 'cases', 'log'] as const
+const NAMES = { users: 'Users', settings: 'Settings', pages: 'Hidden pages', cases: 'Cases', log: 'Log' }
 
 export default function Admin({ path, user }: { path: string; user: UserInfo }) {
   const wanted = path.split('/')[2] || 'users'
@@ -28,6 +30,8 @@ export default function Admin({ path, user }: { path: string; user: UserInfo }) 
       </nav>
       {open === 'users' && <Users self={user.id} />}
       {open === 'settings' && <InstallSettings />}
+      {open === 'pages' && <HiddenPages />}
+      {open === 'cases' && <AdminCases />}
       {open === 'log' && <AdminLog />}
     </div>
   )

@@ -30,6 +30,10 @@ On Windows the log files are in `backend\.local\logs`. The file that ends in `.e
 | This is an old v2 onion address | These no longer exist. Look for the site's new 56-character address |
 | This URL is a file, not a web page | Files are never downloaded |
 | This site is on the list of abuse sites | It is never opened. There is no way around this |
+| The abuse list is not loaded yet | An administrator loads it on the **Crawler** page |
+| This site is blocked in this installation | An administrator, or a stop term, blocked it. Ask them if you need it |
+| This page was not saved, because it contains a term the operator excluded | An administrator chose these [terms](../admin/crawler.md) |
+| This page was removed here | Somebody reported it, or an administrator hid it. An administrator can [show it again](../admin/hidden-pages.md) |
 | You have reached your limit of … | Wait until the time shown, or ask an administrator for [more](../admin/users.md) |
 | You can have … in progress | Wait until one of your scrapes has ended |
 | Your account may not start scrapes | An administrator set this limit to none. Ask them |

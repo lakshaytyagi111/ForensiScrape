@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import api from "../services/api";
+import api, { ApiError } from "../services/api";
 import type { ContentSummary } from "../services/types";
 import { cleanTitle } from "../services/utils";
 import { Card, CardContent } from "../components/ui/card";
@@ -9,6 +9,7 @@ import CopyButton from "../components/CopyButton";
 import ErrorPage from "./ErrorPage";
 import Provenance, { type Capture } from "../components/Provenance";
 import LongList from "../components/LongList";
+import ReportPage, { PageHidden, type Reported } from "../components/ReportPage";
 import RelatedSites from "../components/RelatedSites";
 import SaveToCase from "../components/SaveToCase";
 
@@ -87,6 +88,7 @@ export default function ScrappedData() {
   const [data, setData] = useState<SavedPage | null>(null);
   const [loading, setLoading] = useState(true);
   const [failure, setFailure] = useState<unknown>(null);
+  const [hidden, setHidden] = useState<Reported | null>(null);
 
   /* ---------------- Fetch ---------------- */
 
@@ -103,6 +105,8 @@ export default function ScrappedData() {
   /* ---------------- States ---------------- */
 
   if (!sessionId || !finalUrl) return <ErrorPage error={400} />;
+  if (hidden) return <PageHidden how={hidden} />;
+  if (failure instanceof ApiError && failure.status === 404) return <ErrorPage error={404} text="It does not exist, or it was removed." />;
   if (failure) return <ErrorPage error={failure} />;
   if (loading || !data) return <div className="p-6 text-muted-foreground">Loading session…</div>;
 
@@ -141,6 +145,7 @@ export default function ScrappedData() {
       <div className="flex flex-wrap items-center gap-3">
         <a className="inline-block text-sm underline" href={`/investigator?ask=${encodeURIComponent(`About page ${sessionId}: `)}`}>Ask the investigator about this page</a>
         <SaveToCase item={{ session_id: session.id }} />
+        <ReportPage id={session.id} url={session.final_url} onHidden={how => { setHidden(how); setData(null) }} />
       </div>
       <RelatedSites sessionId={sessionId} finalUrl={finalUrl} captured={capture !== null} />
       <Provenance capture={capture} />

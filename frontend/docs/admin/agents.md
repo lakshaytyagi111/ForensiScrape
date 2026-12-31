@@ -15,6 +15,8 @@ Open **Agents**, choose a model and press **Start**. **Stop** works at any time,
 | `@forum_mapper example.onion` | Finds where a crawled forum shows posts, names and dates | saves these positions |
 | `@linking alice on one.onion and bob on two.onion` | Compares two accounts on mapped forums | keeps the comparison. Otherwise it is deleted after 7 days |
 
+`@linking` works only if comparing accounts is allowed in the [settings](settings.md).
+
 The usual order is: crawl the forum, map it, then compare accounts.
 
 ## Decide about proposals

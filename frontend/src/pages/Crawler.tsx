@@ -7,7 +7,9 @@ import { Card, CardContent } from '../components/ui/card'
 import { Button } from '../components/ui/button'
 import { Input } from '../components/ui/input'
 import ErrorPage from './ErrorPage'
+import AbuseList, { type ListState } from '../components/AbuseList'
 import CrawlerSite from '../components/CrawlerSite'
+import AppLink from '../components/AppLink'
 import LoadFailed from '../components/LoadFailed'
 
 type State = 'running' | 'idle' | 'stopped' | 'outside_hours' | 'daily_limit'
@@ -27,7 +29,7 @@ type Overview = {
   active: string[]
   next_request_at: number | null
   tor_connected: boolean
-  blocklist: { entries: number; updated_at: number | null; updating: boolean; problem: string | null }
+  blocklist: ListState
   log: { at: number; who: string; action: string }[]
 }
 type Status = 'discovered' | 'approved' | 'paused' | 'blocked'
@@ -134,20 +136,7 @@ export default function Crawler() {
       {error && <p role="alert" className="text-sm text-danger">{error}</p>}
       {failure !== null && <LoadFailed what="the current state" error={failure} onRetry={reloadOverview} />}
 
-      <Card>
-        <CardContent className="p-5 flex flex-wrap items-center gap-x-6 gap-y-2 text-sm">
-          <span className="font-medium">Abuse sites</span>
-          <span>
-            {overview.blocklist.updated_at
-              ? `${overview.blocklist.entries.toLocaleString()} onion sites are never opened. List of ${time(overview.blocklist.updated_at)}`
-              : 'No list loaded yet. Load it before you scrape or crawl onion sites'}
-          </span>
-          {overview.blocklist.problem && <span className="text-danger">{overview.blocklist.problem}</span>}
-          <Button size="sm" variant="secondary" className="ml-auto" disabled={overview.blocklist.updating} onClick={() => act(() => api.post('/api/admin/crawler/blocklist'))}>
-            {overview.blocklist.updating ? 'Loading…' : 'Load the list from Ahmia'}
-          </Button>
-        </CardContent>
-      </Card>
+      <AbuseList list={overview.blocklist} onLoad={() => act(() => api.post('/api/admin/crawler/blocklist'))} onUploaded={reloadOverview} />
       <Card>
         <CardContent className="p-5 flex flex-wrap items-center gap-x-8 gap-y-3 text-sm">
           <div className="flex items-center gap-2 font-medium">
@@ -348,6 +337,10 @@ function SettingsForm({ settings, onSave }: { settings: Settings; onSave: (s: Pa
           <Field label="Stop terms, one per line. A site with one in a title or heading is blocked, and the page is not saved.">
             <textarea className={field} rows={3} value={draft.terms} onChange={e => change({ terms: e.target.value })} />
           </Field>
+          <p className="text-xs text-muted-foreground">
+            The terms at the start are English only: add those of other languages. They apply to scrapes of users too, unless that is switched off
+            in the <AppLink className="underline" href="/admin/settings">settings</AppLink>. There only the page is not saved, and the site is not blocked.
+          </p>
           <Button type="submit" variant="secondary">Save</Button>
           {saved && <span className="ml-3 text-sm">Saved</span>}
         </form>

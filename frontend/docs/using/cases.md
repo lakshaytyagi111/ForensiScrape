@@ -19,6 +19,19 @@ instead, and the report says so. Anyone with the file can read it, so share it w
 
 **Close** protects a case from new entries. **Delete** removes the case; the saved pages stay.
 
+*This used a page that was removed* means that a page was [reported](results.md), or that its site was blocked. If an administrator shows the page again,
+the entry comes back. If the page was deleted for good, the entry says so and stays empty.
+
+### Put a case on hold
+
+Press **Put on hold** when a case must be preserved, for example for a court. Then:
+
+- title, summary and entries cannot be changed or removed, and the case cannot be deleted. You can still add entries;
+- its saved pages cannot be deleted. **They can still be hidden**, if somebody reports them;
+- **only an administrator can lift the hold.** Give them the case number, which is beside the title. They cannot see the title or content.
+
+A hold is not a forensic seal: whoever runs the server can still change its database. Keep a copy of the report as well.
+
 ## Watches
 
 You get an alert when a page saved for you from now on fits a watch:

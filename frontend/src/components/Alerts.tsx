@@ -35,6 +35,7 @@ const PROBLEM = 'border-b bg-amber-50 px-4 py-2 text-amber-950 dark:bg-amber-950
 function ProblemLink({ of }: { of: string }) {
   if (of === 'tor_down') return <AppLink className="underline" href="/docs/using/alerts">What this means</AppLink>
   if (of === 'blocklist_missing') return <AppLink className="underline" href="/crawler">Open the crawler page to load it</AppLink>
+  if (of === 'pages_reported') return <AppLink className="underline" href="/admin/pages">Open hidden pages</AppLink>
   if (of === 'crawler_paused') return <AppLink className="underline" href="/crawler">Open the crawler</AppLink>
   if (of === 'agents') return <AppLink className="underline" href="/agents">Open the agents</AppLink>
   return null

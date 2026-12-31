@@ -24,6 +24,8 @@ type Details = Limits & {
     title: string | null
     versions: number
   }[]
+  /** How many are left out of `pages`, because they were hidden or deleted */
+  removed_pages: number
   links_to: LinkedSite[]
   linked_by: LinkedSite[]
 }
@@ -140,7 +142,7 @@ export default function CrawlerSite({ id, onChanged }: { id: number; onChanged: 
 
       <div>
         <h3 className="font-medium mb-1">Pages {site.pages.length === 200 && '(first 200)'}</h3>
-        {site.pages.length === 0 && <p className="italic text-muted-foreground">None yet.</p>}
+        {site.pages.length === 0 && site.removed_pages === 0 && <p className="italic text-muted-foreground">None yet.</p>}
         <ul className="max-h-72 overflow-y-auto space-y-1">
           {site.pages.map(page => (
             <li key={page.url} className="break-all">
@@ -156,6 +158,9 @@ export default function CrawlerSite({ id, onChanged }: { id: number; onChanged: 
             </li>
           ))}
         </ul>
+        {site.removed_pages > 0 && (
+          <p className="text-xs text-muted-foreground">Not listed: {site.removed_pages} hidden or deleted {site.removed_pages === 1 ? 'page' : 'pages'}</p>
+        )}
       </div>
 
       <div className="grid gap-4 sm:grid-cols-2">

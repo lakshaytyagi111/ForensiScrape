@@ -1,19 +1,23 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Download, Trash2 } from 'lucide-react'
-import api from '../services/api'
+import api, { ApiError } from '../services/api'
 import { askBeforeLeaving, mayLeave } from '../services/unsaved'
 import { Answer, PageLink, type Reply } from './ChatTurn'
+import ConfirmDialog from './ConfirmDialog'
 import LoadFailed from './LoadFailed'
 import { Button } from './ui/button'
 import { Input } from './ui/input'
 
-type CaseRow = { id: number; title: string; closed: boolean; items: number }
+type CaseRow = { id: number; title: string; closed: boolean; hold_at: number | null; items: number }
 type Item = { id: number; created_at: number } & (
   | { kind: 'answer'; content: Reply & { question: string } }
   | { kind: 'page'; content: { session_id: number; url: string; title: string | null } }
   | { kind: 'note'; content: { text: string } }
+  | { kind: 'removed'; content: { text: string } } // it used a page that was hidden or deleted
 )
-type Case = { id: number; title: string; notes: string; closed: boolean; items: Item[] }
+type Case = { id: number; title: string; notes: string; closed: boolean; hold_at: number | null; items: Item[] }
+
+const time = (seconds: number) => new Date(seconds * 1000).toLocaleString()
 
 const BASE = import.meta.env.VITE_API_URL || ''
 
@@ -26,6 +30,12 @@ export default function Cases() {
   const [error, setError] = useState<string | null>(null)
   const [failed, setFailed] = useState<{ id: number | null; error: unknown } | null>(null) // what could not be loaded
   const [saving, setSaving] = useState(false)
+  const [holding, setHolding] = useState<Case | null>(null) // the case the open dialog asks about
+  const [justHeld, setJustHeld] = useState(0)
+  const holdNote = useRef<HTMLParagraphElement>(null)
+  useEffect(() => {
+    if (justHeld) holdNote.current?.focus() // the button is gone
+  }, [justHeld])
   const wanted = useRef<number | null>(null) // the case to show
   const stored = useRef<{ id: number; notes: string } | null>(null) // the summary the server has
   const newest = useRef(0)
@@ -64,8 +74,21 @@ export default function Cases() {
       setError(null)
       await load()
     } catch (e) {
-      setError((e as Error).message)
+      // Put on hold in another tab, or by an administrator. What was typed stays
+      const onHold = e instanceof ApiError && e.code === 'on_hold'
+      setError(onHold ? 'This case is on hold now. Your change was not saved.' : (e as Error).message)
+      if (onHold) await load()
     }
+  }
+  const askToHold = (c: Case) => {
+    setError(unsaved ? 'Save or undo your changes to the summary first.' : null)
+    if (!unsaved) setHolding(c)
+  }
+  const hold = async (id: number) => {
+    await api.put(`/api/cases/${id}/hold`, { on: true })
+    await load()
+    setHolding(null)
+    setJustHeld(n => n + 1)
   }
   const show = (id: number | null) => {
     wanted.current = id
@@ -128,7 +151,7 @@ export default function Cases() {
               <li key={c.id}>
                 <button className="w-full py-3 text-left" onClick={() => show(c.id)}>
                   <span className="font-medium break-words">{c.title}</span>
-                  <span className="block text-xs text-muted-foreground">{c.items} entries{c.closed && ' · closed'}</span>
+                  <span className="block text-xs text-muted-foreground">{c.items} entries{c.closed && ' · closed'}{c.hold_at !== null && ' · on hold'}</span>
                 </button>
               </li>
             ))}
@@ -141,31 +164,54 @@ export default function Cases() {
         <>
           <button className="text-muted-foreground underline" onClick={leave}>All cases</button>
           <div className="flex flex-wrap items-center gap-2">
-            <h1 className="mr-auto min-w-0 text-xl font-semibold [overflow-wrap:anywhere]">{open.title}</h1>
+            <h1 className="mr-auto min-w-0 text-xl font-semibold [overflow-wrap:anywhere]">{open.title} <span className="text-sm font-normal text-muted-foreground">Case {open.id}</span></h1>
             <a className="inline-flex h-8 items-center gap-2 rounded-md bg-secondary px-3 text-xs" href={`${BASE}/api/cases/${open.id}/report`} download>
               <Download className="h-4 w-4" /> Report
             </a>
             <Button size="sm" variant="secondary" onClick={() => act(() => api.put(`/api/cases/${open.id}`, { closed: !open.closed }))}>
               {open.closed ? 'Open again' : 'Close'}
             </Button>
-            <Button size="sm" variant="destructive" onClick={() => remove(open)}><Trash2 /> Delete</Button>
+            {open.hold_at === null && <>
+              <Button size="sm" variant="secondary" onClick={() => askToHold(open)}>Put on hold</Button>
+              <Button size="sm" variant="destructive" onClick={() => remove(open)}><Trash2 /> Delete</Button>
+            </>}
           </div>
-          <div className="flex items-end gap-2">
+          {open.hold_at !== null && (
+            <p ref={holdNote} role="note" tabIndex={-1} className="rounded-md border border-yellow-500 p-3">
+              <strong>On hold since {time(open.hold_at)}.</strong> Nothing can be changed or removed. {open.closed ? 'If you open the case again, you can add entries.' : 'You can add entries.'} To
+              lift the hold, ask an administrator and give them the case number: {open.id}.
+            </p>
+          )}
+          {open.hold_at !== null && (
+            <div className="space-y-1">
+              <h2 className="font-medium">Summary</h2>
+              <p className="whitespace-pre-wrap break-words">{open.notes || 'None'}</p>
+            </div>
+          )}
+          {open.hold_at !== null && unsaved && (
+            <div className="space-y-2">
+              <textarea readOnly className="w-full rounded-md border border-input bg-background px-3 py-2" rows={3} aria-label="Your summary, not saved" value={notes} />
+              <p className="text-xs text-muted-foreground">Your text was not saved. Copy it, or add it as a note.</p>
+              <Button size="sm" variant="secondary" onClick={() => setNotes(open.notes)}>Discard my text</Button>
+            </div>
+          )}
+          {open.hold_at === null && <div className="flex items-end gap-2">
             <textarea className="flex-1 rounded-md border border-input bg-background px-3 py-2" rows={3} maxLength={10000}
               aria-label="Case summary" placeholder="Summary of the case" value={notes} onChange={e => setNotes(e.target.value)} />
             <Button size="sm" variant="secondary" disabled={!unsaved || saving} onClick={() => saveNotes(open.id)}>{saving ? 'Saving…' : 'Save'}</Button>
-          </div>
+          </div>}
           <p role="status" className="text-xs text-muted-foreground">{unsaved && 'Unsaved changes'}</p>
           <ul className="space-y-4">
             {open.items.map(item => (
               <li key={item.id} className="space-y-2 rounded-md border p-4">
                 <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
                   <span className="capitalize">{item.kind} · {new Date(item.created_at * 1000).toLocaleString()}</span>
-                  <button className="hover:text-danger" aria-label="Remove this entry" onClick={() => window.confirm('Remove this entry from the case?') && act(() => api.del(`/api/cases/${open.id}/items/${item.id}`))}>
+                  {open.hold_at === null && <button className="hover:text-danger" aria-label="Remove this entry" onClick={() => window.confirm('Remove this entry from the case?') && act(() => api.del(`/api/cases/${open.id}/items/${item.id}`))}>
                     <Trash2 className="h-4 w-4" />
-                  </button>
+                  </button>}
                 </div>
                 {item.kind === 'note' && <p className="whitespace-pre-wrap break-words">{item.content.text}</p>}
+                {item.kind === 'removed' && <p className="italic text-muted-foreground">{item.content.text}. Its content cannot be shown.</p>}
                 {item.kind === 'page' && <PageLink id={item.content.session_id} url={item.content.url} title={item.content.title} />}
                 {item.kind === 'answer' && (
                   <>
@@ -184,6 +230,16 @@ export default function Cases() {
             </form>
           )}
         </>
+      )}
+      {holding && (
+        <ConfirmDialog title="Put this case on hold?" action="Put on hold" busyText="Saving…" onConfirm={() => hold(holding.id)} onClose={() => setHolding(null)}>
+          <p>
+            Use this when the case must be preserved, for example for a court. Title, summary and entries can then not be changed or removed, and the
+            case and its saved pages cannot be deleted. The pages can still be hidden. You can still add
+            entries. <strong>Only an administrator can lift the hold.</strong>
+          </p>
+          <p>This is not a forensic seal: whoever runs the server can still change its data.</p>
+        </ConfirmDialog>
       )}
     </div>
   )
