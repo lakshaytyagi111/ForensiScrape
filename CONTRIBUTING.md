@@ -22,6 +22,14 @@ python -m venv .venv
 .venv/bin/python -m pytest                             # database tests are skipped
 ```
 
+The Docker image runs Python 3.11, which does not accept everything that 3.13 does. If you have a newer version, check with Docker, in the
+top folder, that 3.11 can read all files. CI does the same:
+
+```bash
+docker run --rm --network none -v "$PWD:/src:ro" -e PYTHONPYCACHEPREFIX=/tmp python:3.11-slim \
+    python -m compileall -q -x '/\.' /src/backend /src/deploy /src/scripts
+```
+
 The database tests need an empty MariaDB or MySQL server for tests only. They create and delete their own database:
 
 ```bash

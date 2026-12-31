@@ -5,7 +5,8 @@ run in production yet. Real Tor was tried locally on 2026-12-30, see the test re
 
 ## Next task
 
-See the CI job `docker` pass, then try the installation by hand on a clean Linux server with a domain and on a Mac (R1, R7).
+See the CI job `docker` pass on Linux, then scrape through Tor in the containers, and try the installation by hand on a clean Linux server with
+a domain and on a Mac (R1, R7).
 
 The larger plan, with agents and OSINT sources, is in `PLATFORM_PROPOSAL.md`. It waits for the owner's decisions.
 
@@ -19,8 +20,8 @@ The larger plan, with agents and OSINT sources, is in `PLATFORM_PROPOSAL.md`. It
 | R4 | Database pool and outage recovery | COMPLETED |
 | R5 | Migration runner; complete schema for an empty database | COMPLETED |
 | R6 | Health checks and queue statistics (`/health/*`, `/admin/stats`) | COMPLETED |
-| R7 | Tested deployment files for people who install it on their own server | IN PROGRESS: written, with a CI job; nothing has run in a container yet (D2) |
-| R8 | Alerts when jobs fail or Tor is down | IN PROGRESS: backend done (2026-12-31, `GET /alerts`), the page does not show them yet |
+| R7 | Tested deployment files for people who install it on their own server | IN PROGRESS: all steps passed on Docker Desktop on Windows; Linux, macOS and a real certificate are open (D2) |
+| R8 | Alerts when jobs fail or Tor is down | COMPLETED (2026-12-31): `GET /alerts`, bell and banner in the frontend |
 | R9 | Hostile pages and robots.txt cannot freeze the server, break the crawler or look like a database outage | COMPLETED (2026-12-31); the rest is in D8 |
 
 ## Forensic features
@@ -46,6 +47,7 @@ The larger plan, with agents and OSINT sources, is in `PLATFORM_PROPOSAL.md`. It
 | F18 | Refuse known abuse sites (Ahmia's list) | COMPLETED, must be loaded once by an administrator |
 | F19 | Outside lookups approved one by one: wallet labels, certificates | NOT STARTED |
 | F20 | Take embedded files out of pages before saving, with honest hashes | COMPLETED (2026-12-31) |
+| F22 | Refuse pictures and other files that are sent as web pages | COMPLETED (2026-12-31) |
 | F21 | Identifiers that others post too are not a strong link between accounts | COMPLETED (2026-12-31) |
 | F11 | AI analysis | NOT STARTED: out of scope by owner's decision |
 | F12 | Image hashing | NOT STARTED: images are not fetched, by owner's decision |
@@ -56,15 +58,27 @@ The larger plan, with agents and OSINT sources, is in `PLATFORM_PROPOSAL.md`. It
 |---|---|---|
 | S1 | Gemini key exposure, secret key, sessions, origin check, login limits | COMPLETED |
 | S2 | Working role checks | COMPLETED |
-| S3 | Store API keys hashed | BLOCKED: product decision (D3) |
+| S3 | Store API keys hashed | NOT STARTED: keys open nothing now, and come back hashed after the first release (D3) |
 | S4 | End sessions on password change, deactivation or by an administrator; over sockets too | COMPLETED (2026-12-31) |
 | S5 | Pagination | IN PROGRESS: My Scraps done, large result pages not (D6) |
 | S6 | Retention policy for pages and request logs | BLOCKED: product decision (D7) |
-| S7 | Users managed by administrators: setup links, roles, settings of the installation, log of changes | Backend COMPLETED (2026-12-31); its pages in the frontend NOT STARTED |
+| S7 | Users managed by administrators: setup links, roles, settings of the installation, log of changes | COMPLETED (2026-12-31), with the pages in the frontend |
+| S8 | Limits per user, set by administrators; scraping without an API key | COMPLETED (2026-12-31), with the pages in the frontend. The pages and routes for API keys are removed |
 
 ## Test record
 
-2026-12-31, installation with Docker (B10). **Nothing has run in a container yet**: this computer has no Docker. Checked on Windows instead:
+2026-12-31, limits (migration 012), Python 3.13.14, MariaDB 11.4, Windows: 948 passed, 1 failed, 11 skipped. The failure was in
+`test_embedded.py`, whose code was being changed at that moment; run again alone, all 99 passed. New: `test_limits.py` (57), with
+simultaneous requests. Not run: MySQL 8, a browser, the update of a large database.
+
+2026-12-31, the steps of the CI job `docker` by hand on Docker Desktop on Windows (Engine 29.10.2, Compose 5.8.1): all passed. Build, first start,
+login, live updates, not root, secrets, restarts, backup and restore, lost passwords, HTTPS with a test certificate, no way out for backend and
+database. Tor reached 100% in its container, without the backend.
+- Found by it: a file that Python 3.11 cannot read (tests run on 3.13), now a step of its own in CI. The web server could reach the internet,
+  because Docker Desktop translates addresses itself; now its ordinary connections fail, and on a server it has no way out at all.
+- Not run: a scrape through Tor in the containers, macOS, a certificate from Let's Encrypt. The job has not passed on GitHub yet.
+
+2026-12-31, installation with Docker (B10), before Docker was there. Checked on Windows without containers:
 - Compose files against the schema of the Compose specification; shell syntax; unit tests of the secrets and settings.
 - `wsgi.py` behind the real nginx 1.30.9 and Caddy 2.11.9 with the configuration of the images: `deploy/check_stack.py` passed for plain
   HTTP and HTTPS, and failed as it should when nginx believed a forged address.

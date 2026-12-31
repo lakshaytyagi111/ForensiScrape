@@ -1,9 +1,11 @@
 from flask import Blueprint, g, request
 
+from app.config import Config
 from app.middlewares.auth_required import admin_required
 from app.models.log_model import AREAS, LogModel
-from app.models.settings_model import SETTINGS, Refused, SettingsModel
+from app.models.settings_model import LIMITS, SETTINGS, Refused, SettingsModel
 from app.routes.admin_routes import Invalid, body, checked, invalid, ok, refused
+from app.routes.limit_routes import checked_limits
 
 settings_bp = Blueprint('install_settings', __name__)
 settings_bp.register_error_handler(Invalid, invalid)
@@ -25,13 +27,19 @@ def about():
 @settings_bp.route('/admin/settings')
 @admin_required
 def settings():
-    return ok(SettingsModel.get())
+    """Also the ceiling of the server for active_scrapes, which nobody can change here"""
+    return ok({**SettingsModel.get(), 'active_scrapes_ceiling': Config.MAX_ACTIVE_JOBS_PER_USER})
 
 
 @settings_bp.route('/admin/settings', methods=['PUT'])
 @admin_required
 def change_settings():
-    SettingsModel.update(g.user, checked(body(), SETTINGS))
+    data = body()
+    limits = {name: data.pop(name) for name in LIMITS if name in data}
+    changes = checked_limits(limits) if limits else {}
+    if data or not limits:
+        changes.update(checked(data, SETTINGS))
+    SettingsModel.update(g.user, changes)
     return settings()
 
 

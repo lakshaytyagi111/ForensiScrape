@@ -1,6 +1,5 @@
 # routes/user_routes.py
 import re
-from app.models.api_model import ApiModel
 from app.models.user_model import UserModel, name_problem
 from app.models.site_model import SiteModel
 from app.models.gemini_model import GeminiKeyModel

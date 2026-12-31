@@ -142,7 +142,7 @@ def db(database, manager):
                   'scraped_crypto_addresses', 'scraped_redirects', 'users', 'api_keys', 'user_gemini_api_keys', 'user_settings',
                   'page_captures', 'page_fingerprints', 'similarity_index', 'crawl_sites', 'crawl_pages', 'crawl_captures',
                   'crawl_links', 'crawl_log', 'agent_runs', 'forum_maps', 'chats', 'cases', 'case_items', 'watches', 'alerts',
-                  'blocked_hosts', 'setup_links'):
+                  'blocked_hosts', 'setup_links', 'user_limits'):
         database.execute(f'TRUNCATE {table}')
     database.execute('SET FOREIGN_KEY_CHECKS = 1')
     database.execute("""UPDATE crawler_settings SET enabled = 0, active_from = NULL, active_to = NULL,

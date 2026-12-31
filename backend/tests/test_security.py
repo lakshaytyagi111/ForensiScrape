@@ -81,10 +81,11 @@ def test_limiter_expires_and_stays_small(monkeypatch):
 
 
 @pytest.mark.parametrize('origin, code', [
-    ('https://evil.test', 403), ('null', 403), ('http://localhost:5173', 201), ('http://localhost', 201), (None, 201),
+    ('https://evil.test', 403), ('null', 403), ('http://localhost:5173', 200), ('http://localhost', 200), (None, 200),
 ])
 def test_writes_from_other_sites_are_refused(client, origin, code):
-    assert client().post('/api-key', headers={'Origin': origin} if origin else {}).status_code == code
+    answer = client().post('/alerts/jobs/seen', json={'ids': ['x']}, headers={'Origin': origin} if origin else {})
+    assert answer.status_code == code
 
 
 def test_admin_stats_need_the_admin_role(client, anonymous, db):
@@ -99,23 +100,13 @@ def test_admin_stats_need_the_admin_role(client, anonymous, db):
     assert me.get('/admin/stats').status_code == 401
 
 
-def test_api_keys_are_not_logged(db, capsys, caplog):
-    from app.models.api_model import ApiModel
-    with broken_queries():
-        assert ApiModel.delete_api_key('secretkey') is False
-    out = capsys.readouterr()
-    assert 'secretkey' not in out.out + out.err + caplog.text and 'revoking' in out.out + caplog.text
-
-
 def test_times_are_sent_with_their_offset(client, db):
-    me, now = client(), datetime.now(timezone.utc)
-    me.post('/api-key')
-    data = me.get('/api_keys').json['data']
-    newest = max(data['api_keys'], key=lambda k: k['id'])
-    for value, expected in ((data['now'], now), (newest['created_at'], now), (newest['expires_at'], now + timedelta(days=30))):
-        # The format of JavaScript, with the offset of the server's clock
-        assert abs(datetime.fromisoformat(value) - expected) < timedelta(seconds=30), value
-        assert datetime.fromisoformat(value).utcoffset() == expected.astimezone().utcoffset()
+    now = datetime.now(timezone.utc)
+    save('http://a.test/', '<title>x</title>')
+    value = client().get('/scrap/my-scraps').json['data'][0]['created_at']
+    # The format of JavaScript, with the offset of the server's clock
+    assert abs(datetime.fromisoformat(value) - now) < timedelta(seconds=30), value
+    assert datetime.fromisoformat(value).utcoffset() == now.astimezone().utcoffset()
 
 
 def test_capture_time_stays_utc(client, db):

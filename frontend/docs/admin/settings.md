@@ -9,6 +9,17 @@ An administrator finds these under **Administration**, **Settings**. They work a
 | Operator, Contact | Who runs this installation and how to reach them. Needed before you add users or open registration |
 | Contact for abuse reports, Purpose | Optional |
 | People can create an account themselves | Off at first. See [Users](users.md) |
+| Scrapes an hour | 60 for each user, counted over the last 60 minutes |
+| Scrapes a day | 300 for each user, until midnight of the database |
+| Scrapes at the same time | 5 for each user, waiting or running |
+| Questions a day | 200 for each user in the chat |
+
+Each limit can be a number, unlimited, or none allowed. They apply to everybody, also to administrators; for one person you can set
+[something else](users.md). The crawler does not count. Lowering a limit stops nothing that already waits or runs.
+
+**If you update from an older version:** 60 scrapes an hour, 300 a day and 5 at the same time now apply to every user, and also count the scrapes of
+the hour and day before the update. Before, only the scrapes at the same time were limited. Change the numbers here if your users need more.
+`MAX_ACTIVE_JOBS_PER_USER` in `.env` is now only the ceiling that no limit can pass. If you had raised it there, enter your number here as well.
 
 The policy and privacy pages show the texts, so **anyone who can open the login page can read them**. Read both pages and change what does
 not fit your installation: they are in the folder `legal` of the frontend.
@@ -44,6 +55,8 @@ All other settings are in the file `.env` in the backend folder. The Windows set
 | `SCRAPE_REUSE_HOURS` | 24 | How long a result is reused. 0 is never |
 | `SCRAPE_WORKERS` | 3 | Scrapes at the same time |
 | `CRAWLER_WORKERS` | 2 | Sites crawled at the same time |
+| `MAX_ACTIVE_JOBS_PER_USER` | 50 | Ceiling for the limit **Scrapes at the same time**, also if it is unlimited |
+| `MAX_ACTIVE_JOBS` | 200 | Scrapes of all users together that can wait or run. Above it the app answers *The system is busy* |
 
 `GENAI_MASTER_KEY` and `GENAI_SALT` protect a Gemini key saved in a profile. That key is not used for anything at present.
 

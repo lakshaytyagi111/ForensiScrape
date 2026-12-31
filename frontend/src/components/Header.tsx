@@ -1,12 +1,15 @@
 import { CircleHelp, Sun, Moon } from 'lucide-react'
+import type { useAlerts } from '../hooks/useAlerts'
 import { titleOf } from '../services/routes'
 import type { UserInfo } from '../services/types'
+import { AlertBell } from './Alerts'
 import AppLink from './AppLink'
 import MenuDialog from './MenuDialog'
 
 type HeaderProps = {
   route: string
   user: UserInfo | null
+  alerts: ReturnType<typeof useAlerts>
   onLoggedOut: () => void
   theme?: 'light' | 'dark'
   onToggleTheme?: () => void
@@ -15,6 +18,7 @@ type HeaderProps = {
 export default function Header({
   route,
   user,
+  alerts,
   onLoggedOut,
   theme,
   onToggleTheme,
@@ -34,6 +38,7 @@ export default function Header({
 
         {/* Right - Actions */}
         <div className="flex items-center gap-1">
+          <AlertBell {...alerts} />
           {onToggleTheme && (
             <button
               onClick={onToggleTheme}

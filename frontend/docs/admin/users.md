@@ -24,12 +24,29 @@ address they use, and make the link there.
 | Activate | Login works again. An account without a password needs a new link |
 | New setup link | For a forgotten password. **The old password and all sessions end at once**, not when the link is used |
 | End sessions | Logs the person out everywhere, for example after a lost laptop. The password stays |
+| Limits | How much this person may scrape and ask, see below |
 
 The list shows who has not chosen a password yet, and whether their link has expired. An account cannot be deleted yet.
 
-You cannot change your own account in this list, so that one administrator always remains. Your name and password are in your **Profile**.
+Of your own account you can change only the limits in this list, so that one administrator always remains. Your name and password are in your **Profile**.
 
 `LEA` is a role of older versions. Such accounts keep it, but it cannot be given any more.
+
+## Limits for one user
+
+[Settings](settings.md) hold the limits for everybody. Press **Limits** beside a name to set something else for this person:
+
+| Choice | Meaning |
+|---|---|
+| Default | What the settings say, also when they change later |
+| A number | Exactly this many |
+| Unlimited | No limit. Scrapes at the same time still stop at the ceiling of the server |
+| None allowed | The person cannot start scrapes, or cannot ask questions. Reading saved pages still works |
+
+- It works at once. A lower limit stops nothing that already waits or runs.
+- For scrapes, **None allowed** in one of the three fields is enough to refuse all new ones.
+- **Administrators have limits too**, but can change their own here.
+- The form shows what the person has used. Every change is written to the **Log**.
 
 ## Let people register themselves
 

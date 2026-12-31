@@ -1,6 +1,7 @@
 import { Suspense, lazy, useEffect, useRef, useState } from 'react'
 import './index.css'
 
+import { AlertBanner } from './components/Alerts'
 import Footer from './components/Footer'
 import Header from './components/Header'
 import Sidebar from './components/Sidebar'
@@ -12,7 +13,6 @@ import Scrap from './pages/Scrap'
 import MyScraps from './pages/MyScraps'
 import ScrappedData from './pages/ScrappedData'
 import Profile from './pages/Profile'
-import ApiKeys from './pages/ApiKeys'
 import Crawler from './pages/Crawler'
 import Agents from './pages/Agents'
 import Admin from './pages/Admin'
@@ -23,7 +23,9 @@ import ErrorPage from './pages/ErrorPage'
 import ErrorBoundary from './components/ErrorBoundary'
 import Updating from './components/Updating'
 
+import { useAlerts } from './hooks/useAlerts'
 import { usePageFocus } from './hooks/usePageFocus'
+import { countOf } from './services/alerts'
 import api, { listen } from './services/api'
 import { loginPath, safePath } from './services/loginReturn'
 import { titleOf } from './services/routes'
@@ -42,7 +44,6 @@ type RouteKey =
   | 'my-scraps'
   | 'scrap-detail'
   | 'profile'
-  | 'api-keys'
   | 'crawler'
   | 'agents'
   | 'admin'
@@ -58,7 +59,6 @@ const PROTECTED_ROUTES: RouteKey[] = [
   'my-scraps',
   'scrap-detail',
   'profile',
-  'api-keys',
   'crawler',
   'agents',
   'admin',
@@ -174,7 +174,9 @@ export default function App() {
     window.dispatchEvent(new PopStateEvent('popstate'))
   }
 
-  let redirect: string | null = null
+  const alerts = useAlerts(isAuthenticated && user ? user.id : null)
+
+  let redirect: string | null = path === '/api-keys' ? '/scrap' : null // a bookmark from older versions
   if (authChecked && !isAuthenticated && PROTECTED_ROUTES.includes(route)) redirect = loginPath()
   if (authChecked && isAuthenticated && PUBLIC_ROUTES.includes(route)) {
     redirect = safePath(new URLSearchParams(window.location.search).get('next'))
@@ -187,9 +189,10 @@ export default function App() {
 
   const isOpen = OPEN_ROUTES.includes(route)
   const main = usePageFocus(path, (authChecked || isOpen) && !redirect)
+  const news = countOf(alerts.alerts)
   useEffect(() => {
-    document.title = `${titleOf(route)} - ForensiScrape`
-  }, [route])
+    document.title = `${news ? `(${news}) ` : ''}${titleOf(route)} - ForensiScrape`
+  }, [route, news])
 
   if (!authChecked && !isOpen) {
     if (updating !== null) return <Updating message={updating} />
@@ -225,18 +228,21 @@ export default function App() {
           <Header
             route={route}
             user={user}
+            alerts={alerts}
             onLoggedOut={loggedOut}
             theme={theme}
             onToggleTheme={toggleTheme}
           />
         )}
 
+        {isAuthenticated && <AlertBanner {...alerts} />}
+
         <main ref={main} id="main" tabIndex={-1} className="flex-1 overflow-y-auto">
           <div className="max-w-6xl mx-auto px-3 py-8 sm:px-6">
 
             {/* The key gives each page a fresh start after another one crashed */}
             <ErrorBoundary key={route}>
-            {!KNOWN_ROUTES.includes(route) && <ErrorPage error={404} />}
+            {!KNOWN_ROUTES.includes(route) && !redirect && <ErrorPage error={404} />}
 
             {/* ---------- PUBLIC ---------- */}
             {!isAuthenticated && route === 'login' && <Login onLogin={() => setLogins(n => n + 1)} />}
@@ -257,7 +263,6 @@ export default function App() {
             {isAuthenticated && route === 'scrap-detail' && <ScrappedData />}
             {isAuthenticated && route === 'investigator' && <Investigator />}
             {isAuthenticated && route === 'profile' && <Profile />}
-            {isAuthenticated && route === 'api-keys' && <ApiKeys />}
             {isAuthenticated && route === 'crawler' && (user?.role === 'admin' ? <Crawler /> : <ErrorPage error={403} />)}
             {isAuthenticated && route === 'agents' && (user?.role === 'admin' ? <Agents /> : <ErrorPage error={403} />)}
             {user && route === 'admin' && (user.role === 'admin' ? <Admin path={path} user={user} /> : <ErrorPage error={403} />)}

@@ -33,5 +33,7 @@ Administrators can type `@` to choose another agent, for example `@triage exampl
 ## Limits
 
 - The chat reads only your own saved pages. It cannot open websites or search the internet.
-- One question at a time, and 200 a day.
+- One question at a time in a chat.
+- 200 questions a day, unless an administrator chose another [limit](../admin/users.md). The number used is shown below the message box. The day
+  ends at midnight of the server. Deleting a chat does not give its questions back.
 - Only you can open your chats in the app. Deleting a chat deletes its questions and answers.

@@ -34,13 +34,9 @@ On Linux it is `.venv/bin/python -m app.make_admin --link admin`.
 Open **Crawler** and press **Load the list from Ahmia**. It holds hashes of onion sites known for abuse material, which are then
 never opened. **Until you load it, nothing is blocked**, so do this before your first scrape. Load it again now and then to update it.
 
-## 4. Create an API key
+## 4. Save your first page
 
-Open **API Keys** and press **Create API Key**. Every scrape needs one. A key works for 30 days.
-
-## 5. Save your first page
-
-Open **Start Scrap**, enter an address and press **Start**. Your key is already chosen. A harmless first test is the Tor Project's own onion site:
+Open **Start Scrap**, enter an address and press **Start**. A harmless first test is the Tor Project's own onion site:
 
 ```
 http://2gzyxa5ihm7nsggfxnu52rck2vv4rvmdlkiu3zzui5du4xyclen53wid.onion/
@@ -48,7 +44,7 @@ http://2gzyxa5ihm7nsggfxnu52rck2vv4rvmdlkiu3zzui5du4xyclen53wid.onion/
 
 Onion sites often take 5 to 30 seconds. The result is also kept under **My Scraps**.
 
-## 6. Optional: switch on the chat
+## 5. Optional: switch on the chat
 
 Install Ollama and the model first ([step 4 of the installation](install-windows.md)). Then open **Agents**, check that a model is
 selected, and press **Start**. Now open **Investigation chat** and ask: *What have I saved so far?*

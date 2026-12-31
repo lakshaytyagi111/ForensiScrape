@@ -22,6 +22,8 @@ export type Output = {
   tested?: Record<string, number>
   measurements?: {
     shared_identifiers: string[]
+    /** Too common to mean anything. Runs of older versions do not have it */
+    common_identifiers?: string[]
     copied_passages: string[]
     style_closer_than: number
     topics_closer_than: number
@@ -144,7 +146,8 @@ export function Proposal({ output }: { output: Output }) {
       {output.findings?.map((f, i) => <div key={i}>{f.claim}<Source item={f} /></div>)}
       {facts && (
         <p>
-          Shared wallets or contacts: {facts.shared_identifiers.join(', ') || 'none'} · Copied text: {facts.copied_passages.length || 'none'} ·
+          Shared wallets or contacts: {facts.shared_identifiers.join(', ') || 'none'} ·
+          {facts.common_identifiers && ` Shared, but others posted it too: ${facts.common_identifiers.join(', ') || 'none'} ·`} Copied text: {facts.copied_passages.length || 'none'} ·
           Style closer than {facts.style_closer_than} and topics closer than {facts.topics_closer_than} of {facts.compared_with} other accounts
         </p>
       )}

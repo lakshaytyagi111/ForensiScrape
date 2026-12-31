@@ -8,7 +8,7 @@ import pytest
 import requests
 
 from app.config import Config
-from app.errors import DatabaseUnavailable, QueueFull, TorUnavailable
+from app.errors import DatabaseUnavailable, LimitReached, TorUnavailable
 from app.utils.tor_manager import TorConnectionManager
 from tests.test_jobs import count, run_next, status, submit, worker  # noqa: F401
 
@@ -39,9 +39,9 @@ def keys(client):
     return [a['key'] for a in alerts(client)['system']]
 
 
-def fail(client, worker, db, tor, url='http://gone.test/', key='key1'):
+def fail(client, worker, db, tor, url='http://gone.test/'):
     tor.pages[url.split('/')[2]] = NOT_FOUND
-    job = submit(client, url, key)
+    job = submit(client, url)
     run_next(worker, db)
     return job
 
@@ -65,7 +65,7 @@ def test_a_failure_is_shown_to_its_owner_only(client, worker, db, tor):
 
 
 def test_an_administrator_does_not_see_failures_of_users(admin, client, worker, db, tor):
-    fail(client(2), worker, db, tor, key='key2')
+    fail(client(2), worker, db, tor)
     assert alerts(admin)['jobs'] == [] and alerts(admin)['job_count'] == 0
 
 
@@ -80,7 +80,7 @@ def test_only_listed_failures_are_marked(client, worker, db, tor):
 def test_trying_again_clears_the_failure(client, worker, db, tor):
     me, other = client(1), client(2)
     fail(me, worker, db, tor)
-    fail(other, worker, db, tor, key='key2')
+    fail(other, worker, db, tor)
     fail(me, worker, db, tor, 'http://b.test/')
     again = submit(me, 'http://gone.test/')
     assert [j['url'] for j in alerts(me)['jobs']] == ['http://b.test/'] and alerts(other)['job_count'] == 1
@@ -90,11 +90,11 @@ def test_trying_again_clears_the_failure(client, worker, db, tor):
     assert db.fetchone()['n'] == 2
 
 
-def test_a_refused_attempt_keeps_the_failure(client, worker, db, tor, monkeypatch):
+def test_a_refused_attempt_keeps_the_failure(client, worker, db, tor):
     me = client()
     fail(me, worker, db, tor)
-    monkeypatch.setattr(Config, 'MAX_ACTIVE_JOBS_PER_USER', 0)
-    assert me.post('/scrap/jobs', json={'url': 'http://gone.test/', 'api_key_key': 'key1'}).status_code == 429
+    db.execute('UPDATE install_settings SET scrapes_per_day = 1')
+    assert me.post('/scrap/jobs', json={'url': 'http://gone.test/'}).status_code == 429
     assert alerts(me)['job_count'] == 1
 
 
@@ -267,18 +267,18 @@ def test_simultaneous_requests_respect_the_limit(client, db):
     def create(number):
         start.wait()
         try:
-            results.append(JobModel.create(1, 1, f'http://s{number}.test/'))
-        except QueueFull:
+            results.append(JobModel.create(1, f'http://s{number}.test/'))
+        except LimitReached:
             results.append(None)
     jobs = [gevent.spawn(create, i) for i in range(20)]
     gevent.sleep(0.05)
     start.set()
     gevent.joinall(jobs, raise_error=True)
-    assert len(results) == 20 and len([r for r in results if r]) == Config.MAX_ACTIVE_JOBS_PER_USER == count(db, 'scrape_jobs')
+    assert len(results) == 20 and len([r for r in results if r]) == 5 == count(db, 'scrape_jobs')
 
 
 def test_the_same_request_at_the_same_time_makes_one_job(client, db):
     from app.models.job_model import JobModel
-    jobs = [gevent.spawn(JobModel.create, 1, 1, 'http://a.test/') for _ in range(20)]
+    jobs = [gevent.spawn(JobModel.create, 1, 'http://a.test/') for _ in range(20)]
     gevent.joinall(jobs, raise_error=True)
     assert len({j.value for j in jobs}) == 1 and count(db, 'scrape_jobs') == 1

@@ -8,6 +8,9 @@ CACHE_SECONDS = 10
 
 # What an administrator can change: bool, (lowest, highest) or the longest text
 SETTINGS = {'registration_open': bool, 'operator_name': 200, 'operator_contact': 200, 'abuse_contact': 200, 'purpose': 2000}
+# Limits per user: (lowest, highest). They are defaults; limit_model.py has the exceptions and the checks
+LIMITS = {'scrapes_per_hour': (0, 10000), 'scrapes_per_day': (0, 100000), 'active_scrapes': (0, 1000), 'questions_per_day': (0, 100000)}
+UNLIMITED = 'unlimited'  # in the API; NULL in the database
 LONG_TEXTS = ('purpose',)  # the log says only that they were changed
 
 
@@ -17,6 +20,10 @@ class Refused(Exception):
     def __init__(self, message, status=409, code=None):
         super().__init__(message)
         self.status, self.code = status, code
+
+
+def limit_text(value):
+    return UNLIMITED if value is None else value
 
 
 def lock_user(cursor, user_id):
@@ -68,7 +75,8 @@ class SettingsModel:
 
     @staticmethod
     def _clean(row):
-        return {name: bool(row[name]) if rule is bool else row[name] for name, rule in SETTINGS.items()}
+        settings = {name: bool(row[name]) if rule is bool else row[name] for name, rule in SETTINGS.items()}
+        return {**settings, **{name: limit_text(row[name]) for name in LIMITS}}
 
     @staticmethod
     def forget():
@@ -77,7 +85,7 @@ class SettingsModel:
 
     @staticmethod
     def update(actor, changes):
-        """changes: checked against SETTINGS by the caller"""
+        """changes: checked against SETTINGS and LIMITS by the caller; an unlimited limit is None"""
         changes = {name: value.strip() if isinstance(value, str) else value for name, value in changes.items()}
         with admin_transaction(actor) as (cursor, settings):
             changes = {name: value for name, value in changes.items() if settings[name] != value}
@@ -89,5 +97,5 @@ class SettingsModel:
             cursor.execute(f"UPDATE install_settings SET {', '.join(f'{name} = %s' for name in changes)} WHERE id = 1",
                            tuple(changes.values()))
             LogModel.add(cursor, actor['id'], 'settings', 'Changed settings: ' + ', '.join(
-                name if name in LONG_TEXTS else f'{name} = {value}' for name, value in changes.items()))
+                name if name in LONG_TEXTS else f'{name} = {limit_text(value)}' for name, value in changes.items()))
         SettingsModel.forget()

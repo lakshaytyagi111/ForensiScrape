@@ -1,3 +1,5 @@
+import type { Usage } from './limits'
+
 /** One row of /admin/users */
 export type Account = {
   id: number
@@ -9,6 +11,7 @@ export type Account = {
   /** Can lie in the past: an unused link stays in the list */
   link_expires_at: number | null
   created_at: number
+  limits: Usage[]
 }
 
 /** What an administrator should know about the login of this account. `until`: seconds since 1970 */

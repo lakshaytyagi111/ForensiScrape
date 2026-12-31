@@ -13,6 +13,7 @@ from app.models.job_model import ClaimLost
 from app.services.scrape_worker import SAVE_ATTEMPTS, analyse, scrape_worker
 from app.utils.crawl_rules import Robots, has_stop_term, host_of, onion_site, page_to_crawl
 from app.utils.embedded import remove_embedded
+from app.utils.file_types import FileRefused, wide_charset
 from app.utils.tor_manager import TorConnectionManager
 
 log = logging.getLogger(__name__)
@@ -130,14 +131,14 @@ class Crawler:
         started = time.monotonic()
         try:
             response = self.tor.fetch_data(f"{scheme}://{site['host']}/robots.txt", self._same_site(site))
-            text = response.content.decode('utf-8', 'replace')[:500_000]
+            text = response.content.decode(wide_charset(response.content) or 'utf-8', 'replace')[:500_000].lstrip('\ufeff')
             if text.lstrip().startswith('<'):
                 text = ''  # an error page
             text = in_thread(remove_embedded, text)[0]  # it is saved, and could carry a file too
         except TorUnavailable:
             raise
         except ScrapeFailed as e:
-            if e.retry:  # unknown rules: do not crawl
+            if e.retry or isinstance(e, FileRefused):  # unknown rules: do not crawl
                 return self._site_trouble(site, None, e)
             text = ''  # no robots.txt, so no rules
         took = time.monotonic() - started

@@ -1,24 +1,12 @@
 import { useState } from "react";
-import AppLink from "../components/AppLink";
-import LoadFailed from "../components/LoadFailed";
+import LimitUsage from "../components/LimitUsage";
 import LongList from "../components/LongList";
 import LongText from "../components/LongText";
-import { useLoad } from "../hooks/useLoad";
-import api from "../services/api";
+import { useNewQuery } from "../hooks/useNewQuery";
 import { useScrapeJob, type ScrapeResult } from "../hooks/useScrapeJob";
+import { SCRAPE_LIMITS } from "../services/limits";
 
 type BlockType = keyof ScrapeResult;
-
-interface ApiKey {
-  id: number;
-  api_key: string;
-  expires_at: string;
-  is_revoked: number;
-  status: string;
-}
-
-// Newest first
-const getKeys = async (): Promise<ApiKey[]> => (await api.get("/api/api_keys")).data.api_keys;
 
 const BLOCKS: { type: BlockType; title: string; badge: string }[] = [
   { type: "html_content", title: "HTML Content", badge: "bg-blue-100 text-blue-800" },
@@ -30,10 +18,7 @@ const BLOCKS: { type: BlockType; title: string; badge: string }[] = [
 
 export default function Scrap() {
   const [url, setUrl] = useState(() => new URLSearchParams(window.location.search).get("url") ?? "");
-  const { data: apiKeys, error: keysFailure, reload: reloadKeys } = useLoad(getKeys);
-  const keys = apiKeys?.filter(k => k.status === "valid" && !k.is_revoked);
-  const [chosenKey, setChosenKey] = useState("");
-  const selectedKey = chosenKey || keys?.[0]?.api_key || "";
+  useNewQuery("url", setUrl);
   const [forceRefresh, setForceRefresh] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const job = useScrapeJob();
@@ -244,12 +229,12 @@ export default function Scrap() {
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!url.trim() || !selectedKey) {
-      setFormError("URL and API key are required");
+    if (!url.trim()) {
+      setFormError("Enter an address");
       return;
     }
     setFormError(null);
-    job.start(url, selectedKey, forceRefresh);
+    job.start(url, forceRefresh);
   };
 
   /* ---------------- UI ---------------- */
@@ -267,37 +252,14 @@ export default function Scrap() {
             className="min-w-0 flex-1 rounded-md border px-3 py-2 bg-background"
           />
 
-          <select
-            value={selectedKey}
-            onChange={e => setChosenKey(e.target.value)}
-            aria-label="API key"
-            className="rounded-md border px-3 py-2 bg-background min-w-0 md:w-72"
-          >
-            {!keys?.length && <option value="">{keys || keysFailure !== null ? "No API key" : "Loading your keys…"}</option>}
-            {keys?.map(k => (
-              <option key={k.id} value={k.api_key}>
-                {k.api_key.slice(0, 6)}…{k.api_key.slice(-4)} · expires{" "}
-                {new Date(k.expires_at).toLocaleDateString()}
-              </option>
-            ))}
-          </select>
-
           <button
             type="submit"
-            disabled={job.busy || !selectedKey}
+            disabled={job.busy}
             className="rounded-md bg-primary text-primary-foreground px-4 py-2 hover:opacity-90 disabled:opacity-50 disabled:cursor-not-allowed"
           >
             {job.busy ? "Processing…" : "Start"}
           </button>
         </div>
-
-        {keysFailure !== null && <LoadFailed what="your API keys" error={keysFailure} onRetry={reloadKeys} />}
-        {keys?.length === 0 && (
-          <p role="status" className="text-sm">
-            Every scrape needs an API key. You have none that works.{" "}
-            <AppLink href="/api-keys" className="text-link underline">Create an API key</AppLink>
-          </p>
-        )}
 
         <label className="flex items-center gap-2 text-sm text-muted-foreground">
           <input
@@ -307,6 +269,7 @@ export default function Scrap() {
           />
           Scrape again even if a recent result exists
         </label>
+        <LimitUsage names={SCRAPE_LIMITS} version={`${job.starting} ${job.busy}`} />
       </form>
 
       {error && (
@@ -319,7 +282,7 @@ export default function Scrap() {
         <div role="status" className="flex items-center gap-3 text-sm text-muted-foreground">
           <div className="animate-spin w-4 h-4 border-2 border-current border-t-transparent rounded-full" />
           {job.offline
-            ? "Connection lost. Your scrape continues on the server, reconnecting…"
+            ? "The app is not running, or this browser cannot reach it. Your scrape is not lost. Asking again…"
             : job.message || "Waiting for the server…"}
         </div>
       )}

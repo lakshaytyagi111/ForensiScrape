@@ -16,6 +16,7 @@ from app.utils.crawl_rules import page_to_crawl
 from app.utils.crypto_addresses import find_crypto_addresses
 from app.utils.embedded import has_embedded, remove_embedded
 from app.utils.fingerprint import fingerprint_page, plain_layout
+from app.utils.file_types import wide_charset
 from app.utils.identifiers import find_identifiers
 from app.utils.url_utils import same_address_key
 
@@ -47,6 +48,9 @@ OBFUSCATED_EMAIL = re.compile(
 
 def decode_html(content, content_type=''):
     """Bytes to (text, charset): the declared charset if it fits, else UTF-8, else detection. Never fails."""
+    wide = wide_charset(content)
+    if wide:  # as UTF-8 it would seem to fit, with a NUL between the letters that hides everything from the searches
+        return content.decode(wide, errors='replace'), wide
     header = re.search(r'charset=["\']?([\w-]+)', content_type or '', re.I)
     declared = [header.group(1) if header else None, EncodingDetector.find_declared_encoding(content, is_html=True)]
     candidates = [c for c in declared if c and WEB_CHARSET.fullmatch(c)] + ['utf-8']

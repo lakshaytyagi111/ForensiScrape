@@ -1,18 +1,23 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { FormEvent, KeyboardEvent } from 'react'
 import { Plus, Send, Square, Trash2 } from 'lucide-react'
+import { useNewQuery } from '../hooks/useNewQuery'
 import { isActive } from '../services/agents'
+import { refreshAlerts } from '../services/alerts'
 import api, { ApiError } from '../services/api'
+import { refusal, type LimitName } from '../services/limits'
 import { mayLeave } from '../services/unsaved'
 import { Button } from '../components/ui/button'
 import Cases from '../components/Cases'
 import ChatTurn, { type Turn } from '../components/ChatTurn'
+import LimitUsage from '../components/LimitUsage'
 import Proposals from '../components/Proposals'
 import Watches from '../components/Watches'
 import ErrorPage from './ErrorPage'
 
 type Chat = { id: number; title: string; updated_at: number }
 type Agent = { name: string; does: string; example: string }
+const QUESTIONS: LimitName[] = ['questions_per_day']
 type Tab = 'chats' | 'cases' | 'watches' | 'proposals'
 
 const TABS: [Tab, string][] = [['chats', 'Chat'], ['cases', 'Cases'], ['watches', 'Watches'], ['proposals', 'Proposals']]
@@ -25,7 +30,7 @@ export default function Investigator() {
   const [text, setText] = useState(() => new URLSearchParams(window.location.search).get('ask') ?? '')
   const [agents, setAgents] = useState<Agent[]>([])
   const [unseen, setUnseen] = useState(0)
-  const [tab, setTab] = useState<Tab>('chats')
+  const [tab, setTab] = useState<Tab>(() => (new URLSearchParams(window.location.search).get('tab') === 'watches' ? 'watches' : 'chats'))
   const box = useRef<HTMLTextAreaElement>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -44,6 +49,11 @@ export default function Investigator() {
       setFailure(e)
     }
   }, [])
+
+  const watchesSeen = useCallback(() => {
+    loadChats()
+    refreshAlerts()
+  }, [loadChats])
 
   useEffect(() => {
     const timer = setTimeout(loadChats, 0)
@@ -94,6 +104,7 @@ export default function Investigator() {
     setTab(next)
     return true
   }
+  useNewQuery('tab', wanted => { if (wanted === 'watches') goTo(wanted) })
   const openChat = (id: number | null) => {
     setOpen(id)
     setTurns([])
@@ -114,7 +125,7 @@ export default function Investigator() {
       setOpen(id)
       loadChats()
     } catch (e) {
-      setError((e as Error).message)
+      setError(refusal(e))
     }
     setBusy(false)
   }
@@ -187,7 +198,7 @@ export default function Investigator() {
       {tab !== 'chats' && (
         <section className="min-w-0 flex-1 md:overflow-y-auto">
           {tab === 'cases' && <Cases />}
-          {tab === 'watches' && <Watches onSeen={loadChats} />}
+          {tab === 'watches' && <Watches onSeen={watchesSeen} />}
           {tab === 'proposals' && <Proposals />}
         </section>
       )}
@@ -232,7 +243,10 @@ export default function Investigator() {
             ? <Button type="button" variant="destructive" onClick={() => run(() => api.post(`/api/chats/${open}/stop`))}><Square /> Stop</Button>
             : <Button type="submit" disabled={busy || text.trim().length < 2}><Send /> Send</Button>}
         </form>
-        <p className="pt-1 text-xs text-muted-foreground">Answers can be wrong. Check the quoted pages.</p>
+        <div className="flex flex-wrap gap-x-4 pt-1 text-xs text-muted-foreground">
+          <p>Answers can be wrong. Check the quoted pages.</p>
+          <LimitUsage names={QUESTIONS} version={busy} />
+        </div>
       </section>
     </div>
   )

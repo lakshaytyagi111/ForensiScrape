@@ -27,4 +27,5 @@ A match between two accounts is a reason to look closer. It is never proof that 
 
 ## Limits
 
-Outside the chat there are 200 tasks a day. In the chat each user can ask 200 questions a day. Only one task runs at a time. The page also shows what each agent may do and its full instructions.
+Outside the chat there are 200 tasks a day. In the chat each user can ask 200 questions a day; administrators can change this in the
+[settings](settings.md) and for [one user](users.md). Only one task runs at a time. The page also shows what each agent may do and its full instructions.

@@ -8,18 +8,19 @@ Severity: HIGH = fix before real use, MEDIUM = plan it, LOW = when nearby.
 - Solution: if it is found, compare `mysqldump --no-data` with `000_base.sql` and write a migration for the differences.
 
 ### D2. The installation with Docker is new (MEDIUM, PARTLY DONE)
-- State: `compose.yml`, `deploy/`, a guide, and a CI job that starts it, tests its borders, and restores a backup. The job has not run yet.
-- Not tried by anybody: real Tor in the container, a public server with a certificate from Let's Encrypt, macOS, Docker Desktop, SELinux,
-  rootless Docker, a graphics card, a large database.
-- Known limits: IPv6 visitors are not served (Docker can hide their addresses). Containers can reach programs of the host that listen on all
+- State: `compose.yml`, `deploy/`, a guide, and a CI job that starts it, tests its borders, and restores a backup. All its
+  steps passed by hand on Docker Desktop on Windows (2026-12-31), and Tor connected in its container. On Linux the job has not passed yet.
+- Not tried by anybody: a scrape through Tor in the containers, a public server with a certificate from Let's Encrypt, macOS, SELinux, rootless
+  Docker, a graphics card, a large database.
+- Known limits: on one computer, somebody who can run own code in the container of nginx may reach the internet (not from the backend, and not
+  on a server; see ARCHITECTURE.md). IPv6 visitors are not served (Docker can hide their addresses). Containers can reach programs of the host that listen on all
   addresses. The images are built on each computer; nobody publishes them. Package versions of Debian inside the Tor image are not fixed,
   so that a new build gets security updates.
 
-### D3. API keys are stored and shown in plain text (HIGH, OPEN)
-- Impact: a database leak exposes every key. The UI lists full keys, and `DELETE /api_keys/<key>` puts one in the URL.
-- Solution: store SHA-256 and a preview, show the key once, refer to keys by id. A scrape from a logged-in browser may
-  not need a key at all.
-- Depends on: owner's decision, because users can no longer copy old keys, and existing rows must be converted.
+### D3. API keys are stored and shown in plain text (LOW, OPEN)
+- Impact: small since 2026-12-31, because no key opens anything and no route or page creates, lists or accepts one. Rows of older versions
+  are still in `api_keys` in readable form, because jobs and pages refer to them.
+- Solution: keys come back after the first release, stored as SHA-256 only. Remove the readable ones then.
 
 ### D6. Large result pages (LOW, PARTLY DONE)
 - Impact: a result can hold 10,000 links in one response. My Scraps is paginated (`?limit=&before=`); without
@@ -50,8 +51,8 @@ Severity: HIGH = fix before real use, MEDIUM = plan it, LOW = when nearby.
   `admin_model`, `image_routes`, `ip_tools`.
 
 ### D11. Some database errors still look like an answer (LOW, OPEN)
-- Impact: older methods of `user_model` and `api_model` catch errors and return None, False or an empty list. During an outage
-  the list of API keys is empty, and saving the profile gives 500 instead of 503. Login, session checks and registration are fixed.
+- Impact: older methods of `user_model` catch errors and return None, False or an empty list. During an outage
+  saving the profile gives 500 instead of 503. Login, session checks and registration are fixed.
 - Solution: let the errors through; `app/run.py` answers 503.
 
 ### D12. Cut lists are not marked in the result (LOW, OPEN)
@@ -63,11 +64,6 @@ Severity: HIGH = fix before real use, MEDIUM = plan it, LOW = when nearby.
   ends the sessions. The cookie is `HttpOnly`, so a script cannot read it.
 - Solution: "log out everywhere" for users, which raises `session_version`.
 
-### D14. A picture sent as a web page is saved (MEDIUM, OPEN)
-- Impact: `fetch_data` believes the `Content-Type`. A site that sends the bytes of an image as `text/html`, or without a type, gets them
-  saved as the "HTML" of the page. Files inside a page are removed since migration 011, the page itself is not checked.
-- Solution: refuse a body that starts like a known file type, or has NUL bytes without being UTF-16.
-
 ### D15. Pages saved before migration 011 can hold embedded pictures (MEDIUM, OPEN)
 - Impact: they stay in `scraping_sessions.soup_data`. Rewriting them would end the match with the received hash.
 - Solution: the owner decides. `remove_embedded()` could run once over the old pages and set `is_exact`, `removed_data` and `saved_sha256`.
@@ -77,5 +73,6 @@ Severity: HIGH = fix before real use, MEDIUM = plan it, LOW = when nearby.
 Tor rotation never worked · the clear Gemini key was sent to browsers · public fallback `SECRET_KEY` · scrapes lost on
 disconnect or restart · partial saves · non-UTF-8 and untitled pages failed · crypto addresses missed or misreported ·
 password change, `/settings` and role checks crashed · production frontend build failed · vulnerable dependencies ·
-client addresses could be faked · the old Jinja interface was still served (D5) · the server could not
+client addresses could be faked ·
+pictures and other files sent as web pages were saved (D14) · UTF-16 pages were read as UTF-8, which hid embedded files · the old Jinja interface was still served (D5) · the server could not
 end sessions (D4)

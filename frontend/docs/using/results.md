@@ -18,6 +18,11 @@ This is the proof of what was received:
 - **SHA-256 of the page as received**: a hash of the exact bytes. If one byte changed, the hash would be different
 - **Response headers**: what the server said about itself
 
+Some pages carry pictures or other files inside their own text. These embedded files are removed before the page is saved, and a short
+note stands in their place. The app then says how many were removed. The hash of the page as received still describes the original,
+but cannot be computed again from the saved text. So there is a second one, **SHA-256 of the saved copy**, which shows whether the saved text was changed later.
+Pages saved by older versions can still contain such files, and have no second hash.
+
 It proves what your installation received. It does not prove who runs the site or that its content is true.
 
 ## Related sites

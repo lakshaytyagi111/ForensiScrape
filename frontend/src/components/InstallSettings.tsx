@@ -5,8 +5,11 @@ import ErrorPage from '../pages/ErrorPage'
 import { ApiError } from '../services/api'
 import { changesOf, getSettings, PUBLIC_NOTE, saveSettings } from '../services/installSettings'
 import type { Settings } from '../services/installSettings'
+import { draftsOf, valuesOf } from '../services/limits'
+import type { LimitName, LimitValue } from '../services/limits'
 import { askBeforeLeaving } from '../services/unsaved'
 import AppLink from './AppLink'
+import LimitFields from './LimitFields'
 import LoadFailed from './LoadFailed'
 import TextField from './TextField'
 import { Button } from './ui/button'
@@ -23,12 +26,13 @@ export default function InstallSettings() {
 function Form({ initial }: { initial: Settings }) {
   const [saved, setSaved] = useState(initial)
   const [draft, setDraft] = useState(initial)
+  const [limits, setLimits] = useState(() => draftsOf(initial))
   const [message, setMessage] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [missing, setMissing] = useState(false)
   const [busy, setBusy] = useState(false)
   const form = useRef<HTMLFormElement>(null)
-  const changes = changesOf(saved, draft)
+  const changes = changesOf(saved, { ...draft, ...(valuesOf(limits) as Record<LimitName, LimitValue>) }) // nobody can choose "default" here
   const dirty = Object.keys(changes).length > 0
   useEffect(() => (dirty ? askBeforeLeaving('Leave without saving the settings?') : undefined), [dirty])
 
@@ -48,6 +52,7 @@ function Form({ initial }: { initial: Settings }) {
       const now = await saveSettings(changes)
       setSaved(now)
       setDraft(now)
+      setLimits(draftsOf(now))
       setMessage('Saved')
     } catch (err) {
       const refused = err as ApiError
@@ -97,6 +102,16 @@ function Form({ initial }: { initial: Settings }) {
             <p id="registration-hint" className="text-sm text-muted-foreground">
               Then <strong>everyone who can open this site</strong> can create an account and use it. If this is off, administrators add the users.
             </p>
+          </section>
+
+          <section className="space-y-4">
+            <div>
+              <h2 className="text-lg font-semibold">Limits for each user</h2>
+              <p className="text-sm text-muted-foreground">
+                These apply to everybody. Under <AppLink className="underline" href="/admin/users">Users</AppLink> you can set other limits for one person.
+              </p>
+            </div>
+            <LimitFields drafts={limits} onChange={drafts => { setLimits(drafts); setMessage(null) }} ceiling={saved.active_scrapes_ceiling} />
           </section>
 
           <div className="space-y-2">

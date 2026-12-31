@@ -25,6 +25,8 @@ npm test                         # unit tests
 - `src/hooks/useScrapeJob.ts`: follows a scrape by polling. The socket only makes updates faster.
 - `src/services/api.ts`: fetch wrapper; throws `ApiError` (`status` 0 means no answer). While the server updates its
   database, requests wait here and are sent again.
+- `src/services/alerts.ts`: the one loop that asks for alerts. Call `refreshAlerts()` after something changed them.
+- `src/services/limits.ts`: limits per user. Show a refused scrape or question with `refusal(error)`.
 - `src/services/setupToken.ts`: the token of a setup link. Never store, log or send it in an address.
 - `src/pages/Admin.tsx`: users, settings and log, one component each.
 - `src/components/RelatedSites.tsx`: possible mirrors and clones.

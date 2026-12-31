@@ -6,7 +6,9 @@ import { Card, CardContent } from '../components/ui/card'
 import { Button } from '../components/ui/button'
 import { Input } from '../components/ui/input'
 import ChangePassword from '../components/ChangePassword'
+import LimitUsage from '../components/LimitUsage'
 import TextField from '../components/TextField'
+import { LIMIT_NAMES } from '../services/limits'
 import {
   User,
   Mail,
@@ -115,7 +117,7 @@ export default function Profile() {
       <div>
         <h1 className="text-2xl font-semibold">Profile</h1>
         <p className="text-sm text-muted-foreground mt-1">
-          Your name, password and API access
+          Your name, password and limits
         </p>
       </div>
 
@@ -246,6 +248,15 @@ export default function Profile() {
         </Card>
       )}
 
+      {user && (
+        <Card>
+          <CardContent className="space-y-3 p-6">
+            <h2 className="text-lg font-semibold">Your limits</h2>
+            <LimitUsage names={LIMIT_NAMES} />
+            <p className="text-xs text-muted-foreground">Administrators set them.</p>
+          </CardContent>
+        </Card>
+      )}
       {user && <ChangePassword username={user.username} />}
     </div>
   )

@@ -3,7 +3,7 @@ const TIMEOUT_MS = 30000
 const UPDATE_RETRY_MS = 3000
 
 /** What the backend sends with an error status. The profile form gets one error for each field */
-export type ErrorBody = { error?: string; errors?: string[] | Record<string, string>; data?: unknown; code?: string }
+export type ErrorBody = { error?: string; errors?: string[] | Record<string, string>; data?: unknown; code?: string; reset_at?: number | null }
 
 const NO_ANSWER = [0, 502, 504] // the last two come from the proxy
 
@@ -25,6 +25,9 @@ export class ApiError extends Error {
     this.reasons = list.length ? list : [this.message]
   }
 }
+
+/** Nothing answered: the app is not running, or the connection is gone */
+export const isUnreachable = (error: unknown) => error instanceof ApiError && NO_ANSWER.includes(error.status)
 
 type Listener = {
   /** A request got a 401: the session may have ended */

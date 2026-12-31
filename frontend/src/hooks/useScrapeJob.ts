@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
+import { markFailuresSeen, refreshAlerts } from '../services/alerts'
 import api, { ApiError } from '../services/api'
+import { refusal } from '../services/limits'
 import { watchJob } from '../services/socket'
 
 /** GET /scrap/jobs/<id>/result */
@@ -50,6 +52,7 @@ export function useScrapeJob() {
   const [result, setResult] = useState<ScrapeResult | null>(null)
   const [reused, setReused] = useState(false)
   const [starting, setStarting] = useState(false)
+  const [failedId, setFailedId] = useState<string | null>(null)
 
   useEffect(() => {
     if (!jobId) return
@@ -81,6 +84,7 @@ export function useScrapeJob() {
           setReused(Boolean(job.reused))
           finish(null)
         } else if (job.status === 'failed') {
+          setFailedId(jobId)
           finish(job.message || 'The scrape failed')
         }
       } catch (e) {
@@ -111,25 +115,39 @@ export function useScrapeJob() {
     }
   }, [jobId])
 
-  const start = useCallback(async (url: string, apiKey: string, forceRefresh: boolean) => {
+  // The page shows the failure now, so it needs no alert. In a hidden tab nobody has seen it yet
+  useEffect(() => {
+    if (!failedId) return
+    const seen = () => {
+      if (document.hidden) return
+      document.removeEventListener('visibilitychange', seen)
+      markFailuresSeen([failedId]).catch(() => {}) // then the alert stays, which is no harm
+    }
+    document.addEventListener('visibilitychange', seen)
+    seen()
+    return () => document.removeEventListener('visibilitychange', seen)
+  }, [failedId])
+
+  const start = useCallback(async (url: string, forceRefresh: boolean) => {
     setStarting(true)
     setError(null)
     setResult(null)
+    setFailedId(null)
     setMessage('Starting…')
     try {
       const res = await api.post('/api/scrap/jobs', {
         url,
-        api_key_key: apiKey,
         force_refresh: forceRefresh,
       })
       remember(res.data.job_id)
       setJobId(res.data.job_id)
+      refreshAlerts() // an older failure of this address is settled
     } catch (e) {
-      setError((e as Error).message)
+      setError(refusal(e))
     } finally {
       setStarting(false)
     }
   }, [])
 
-  return { start, busy: starting || jobId !== null, message, offline, error, result, reused }
+  return { start, starting, busy: starting || jobId !== null, message, offline, error, result, reused }
 }

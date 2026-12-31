@@ -3,12 +3,12 @@
 For Linux, macOS, or a server. Docker starts all parts, makes the passwords, and keeps the app away from the internet except through Tor.
 On Windows, the [Windows setup](install-windows.md) is easier.
 
-**New:** this way of installing was written without a computer that has Docker. An automatic test starts it on Linux for every change
-of the project, but nobody has used it with real data, on a Mac, or on a public server yet. Keep backups.
+**New:** starting, restarting, backup, restore and HTTPS with a test certificate were tried with Docker Desktop on Windows. Not tried yet: a scrape
+through Tor in the containers, a Mac, and a public server with a real certificate. Keep backups.
 
 ## What you need
 
-- Docker Engine 25 or newer with Docker Compose 2.24 or newer (`docker compose version`), or Docker Desktop
+- Docker Engine 25 or newer with Docker Compose 2.24.4 or newer (`docker compose version`), or Docker Desktop
 - About 3 GB of disk space, and more for the pages you save. The language model needs about 10 GB more
 
 ## Start it
@@ -136,6 +136,8 @@ Do not change the version of MariaDB in `compose.yml` yourself: an older one can
 
 - The backend, the database, and the language model are in a network without a way out. Only the Tor container is connected to the
   internet, so an error in the app cannot visit a site directly.
+- The web server, nginx, passes requests on to the backend and contacts nobody else. On a server it has no way out either. On your own computer
+  its ordinary connections to the internet are stopped, but somebody who breaks into this one container could get around that.
 - This does not separate them from **your own computer**: programs on it that listen on all addresses can be reached from the containers.
 - The passwords are made on the first start, in two Docker volumes. The app never sees the main password of the database.
   Administrators of the computer, and everybody who may use Docker on it, can read everything.

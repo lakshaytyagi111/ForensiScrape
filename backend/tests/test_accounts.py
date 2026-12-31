@@ -308,7 +308,7 @@ def test_a_new_user_sets_a_password(admin, anonymous, db):
 def test_who_is_listed(admin):
     users = admin.get('/admin/users').json['data']
     assert [u['username'] for u in users] == ['user1', 'user2']
-    assert set(users[0]) == {'id', 'username', 'email', 'role', 'is_active', 'has_password', 'link_expires_at', 'created_at'}
+    assert set(users[0]) == {'id', 'username', 'email', 'role', 'is_active', 'has_password', 'link_expires_at', 'created_at', 'limits'}
 
 
 def test_a_new_link_ends_the_old_password_and_link(admin, anonymous, db):

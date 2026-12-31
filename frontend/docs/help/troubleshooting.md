@@ -29,7 +29,10 @@ On Windows the log files are in `backend\.local\logs`. The file that ends in `.e
 | This is an old v2 onion address | These no longer exist. Look for the site's new 56-character address |
 | This URL is a file, not a web page | Files are never downloaded |
 | This site is on the list of abuse sites | It is never opened. There is no way around this |
-| No API key to choose | Create one. Keys end after 30 days |
+| You have reached your limit of … | Wait until the time shown, or ask an administrator for [more](../admin/users.md) |
+| You can have … in progress | Wait until one of your scrapes has ended |
+| Your account may not start scrapes | An administrator set this limit to none. Ask them |
+| The system is busy | Too many scrapes of all users are waiting. Try again in a few minutes |
 
 ## Chat and agents
 

@@ -2,7 +2,6 @@ import re
 from app.models.account_model import AccountModel
 from app.models.settings_model import SettingsModel
 from app.models.user_model import UserModel, name_problem
-from app.models.api_model import ApiModel
 from app.middlewares.auth_required import load_user, login_required
 from app.utils.auth_utils import verify_password
 from app.utils.rate_limiter import FailureLimiter
@@ -201,22 +200,6 @@ def logout():
 
     return resp
 
-@auth_bp.route('/api-key', methods=['GET', 'POST'])
-@login_required
-def generate_new_api_key():
-    """Generate API key for user"""
-    if request.method == 'POST':
-        # Generate new API key
-        api_key = ApiModel.generate_api_key(session['user_id'])
-        api_keys = ApiModel.get_api_keys_by_user_id(session['user_id'])
-        
-        if api_key and api_keys:
-            return jsonify({'success': True, 'message': 'New API key generated', 'data': {'api_key': api_key, 'api_keys': api_keys}}), 201
-        else:
-            return jsonify({'success': False, 'errors': ['Error generating API key']}), 500
-    api_keys = ApiModel.get_api_keys_by_user_id(session['user_id'])
-    return jsonify({'success': True, 'data': {'api_keys': api_keys}}), 200
-    
 @auth_bp.route('/change_password', methods=['GET', 'POST'])
 @login_required
 def change_password():

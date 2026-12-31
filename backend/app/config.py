@@ -90,8 +90,9 @@ class Config:
     JOB_MAX_ATTEMPTS = int(os.getenv('JOB_MAX_ATTEMPTS', 3))
     JOB_LEASE_SECONDS = int(os.getenv('JOB_LEASE_SECONDS', 60))  # a crashed scrape restarts after this
     TOR_WAIT_SECONDS = int(os.getenv('TOR_WAIT_SECONDS', 600))  # how long a job waits for Tor to come back
-    MAX_ACTIVE_JOBS = int(os.getenv('MAX_ACTIVE_JOBS', 200))
-    MAX_ACTIVE_JOBS_PER_USER = int(os.getenv('MAX_ACTIVE_JOBS_PER_USER', 5))
+    # Ceilings of the server. Administrators set the limits of users below them, in the panel
+    MAX_ACTIVE_JOBS = int(os.getenv('MAX_ACTIVE_JOBS', 200))  # of everybody together
+    MAX_ACTIVE_JOBS_PER_USER = int(os.getenv('MAX_ACTIVE_JOBS_PER_USER', 50))
 
     # Sites whose pages may open a live-update socket
     ALLOWED_ORIGINS = (os.getenv('ALLOWED_ORIGINS') or SITE_ADDRESS or 'http://localhost:5173').split(',')

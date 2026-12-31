@@ -3,10 +3,9 @@ import pymysql
 from flask import Blueprint, jsonify, request, session
 from flask_socketio import disconnect, join_room
 
-from app.errors import DatabaseUnavailable, QueueFull, ScrapeFailed
+from app.errors import DatabaseUnavailable, ScrapeFailed
 from app.extensions import socketio
 from app.middlewares.auth_required import load_user, login_required
-from app.models.api_model import ApiModel
 from app.models.fingerprint_model import FingerprintModel
 from app.models.gemini_model import GeminiKeyModel
 from app.models.job_model import JobModel
@@ -44,7 +43,6 @@ def scrap():
         'success': True,
         'message': 'scrap index data',
         'data': {
-            'api_keys': ApiModel.get_active_api_keys_by_user_id(user_id),
             'gemini_api_key': GeminiKeyModel.get_by_user(user_id)
         }
     })
@@ -53,21 +51,20 @@ def scrap():
 @scrap_bp.route('/scrap/jobs', methods=['POST'])
 @login_required
 def create_job():
-    """Queue a scrape. The client then follows it with GET /scrap/jobs/<id>."""
+    """
+    Queue a scrape: {"url", "force_refresh"}. The client then follows it with GET /scrap/jobs/<id>.
+
+    The login is enough. Older pages also send an API key: it is ignored, so an expired one cannot stop a scrape.
+    """
     data = request.get_json(silent=True)
     if not isinstance(data, dict):
         return jsonify({'success': False, 'error': 'A JSON body is required'}), 400
 
-    api_key_id = ApiModel.get_valid_key_id(data.get('api_key_key'), session['user_id'])
-    if not api_key_id:
-        return jsonify({'success': False, 'error': 'The API key is invalid or has expired'}), 403
     try:
         url = normalise_url(data.get('url'))
-        job_id = JobModel.create(session['user_id'], api_key_id, url, data.get('force_refresh') is True)
+        job_id = JobModel.create(session['user_id'], url, data.get('force_refresh') is True)
     except ScrapeFailed as e:
         return jsonify({'success': False, 'error': str(e)}), 400
-    except QueueFull as e:
-        return jsonify({'success': False, 'error': str(e)}), 429
 
     scrape_worker.wake()
     return jsonify({'success': True, 'data': {'job_id': job_id}}), 202

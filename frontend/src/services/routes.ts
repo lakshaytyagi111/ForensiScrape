@@ -7,7 +7,6 @@ const TITLES: Record<string, string> = {
   'my-scraps': 'My Scraps',
   'scrap-detail': 'Scrap Details',
   profile: 'Profile',
-  'api-keys': 'API Keys',
   crawler: 'Crawler',
   agents: 'Agents',
   admin: 'Administration',

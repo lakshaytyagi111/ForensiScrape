@@ -6,6 +6,10 @@ export type Capture = {
   body_bytes: number
   charset: string
   is_exact: boolean
+  /** Files inside the page (`data:` addresses) that were not saved */
+  removed_data: number
+  /** Of the saved text in UTF-8. Missing for older scrapes */
+  saved_sha256: string | null
   response_headers: [string, string][]
 }
 
@@ -24,8 +28,14 @@ export default function Provenance({ capture }: { capture: Capture | null }) {
             <p><strong>Size:</strong> {capture.body_bytes.toLocaleString()} bytes ({capture.charset})</p>
             {!capture.is_exact && (
               <p className="text-muted-foreground">
-                The page contained invalid characters, so the saved HTML does not reproduce this hash.
+                {capture.removed_data > 0
+                  ? `${capture.removed_data} embedded ${capture.removed_data === 1 ? 'file was' : 'files were'} removed before saving, because files are never kept.`
+                  : 'The page contained invalid characters.'}{' '}
+                So the saved HTML does not reproduce this hash.
               </p>
+            )}
+            {!capture.is_exact && capture.saved_sha256 && (
+              <p className="break-all"><strong>SHA-256 of the saved copy (its text in UTF-8):</strong> <code>{capture.saved_sha256}</code></p>
             )}
             <details>
               <summary className="cursor-pointer">Response headers</summary>

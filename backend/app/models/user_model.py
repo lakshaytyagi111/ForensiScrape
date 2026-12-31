@@ -265,54 +265,16 @@ class UserModel:
     @staticmethod
     def get_dashboard_metadata(user_id: int) -> dict:
         """
-        Fetch dashboard metadata in a SINGLE query:
-        - total API keys
-        - active API keys
-        - total scraping sessions
+        Number of saved scrapes of this user
         """
-
-        query = """
-        SELECT
-            -- total api keys
-            (
-                SELECT COUNT(*)
-                FROM api_keys
-                WHERE user_id = %s
-            ) AS api_key_count,
-
-            -- active api keys
-            (
-                SELECT COUNT(*)
-                FROM api_keys
-                WHERE user_id = %s
-                  AND expires_at >= NOW()
-                  AND is_revoked != TRUE
-            ) AS active_api_key_count,
-
-            -- total scraping sessions
-            (
-                SELECT COUNT(*)
-                FROM scraping_sessions
-                WHERE user_id = %s
-            ) AS scrap_counts
-        """
-
         with get_db_connection() as conn:
             try:
                 with conn.cursor() as cursor:
-                    cursor.execute(query, (user_id, user_id, user_id))
-                    return cursor.fetchone() or {
-                        'api_key_count': 0,
-                        'active_api_key_count': 0,
-                        'scrap_counts': 0
-                    }
+                    cursor.execute('SELECT COUNT(*) AS scrap_counts FROM scraping_sessions WHERE user_id = %s', (user_id,))
+                    return cursor.fetchone()
             except Exception as e:
                 print(f"[DashboardModel] Error: {e}")
-                return {
-                    'api_key_count': 0,
-                    'active_api_key_count': 0,
-                    'scrap_counts': 0
-                }
+                return {'scrap_counts': 0}
 
     SETTINGS = {'theme': str, 'language': str, 'notifications_enabled': bool}
 

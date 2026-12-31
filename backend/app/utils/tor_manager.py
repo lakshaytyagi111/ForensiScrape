@@ -1,3 +1,4 @@
+import itertools
 import logging
 import re
 import secrets
@@ -11,6 +12,7 @@ import requests
 
 from app.config import Config
 from app.errors import ScrapeFailed, TorUnavailable
+from app.utils.file_types import HEAD, refuse_file
 from app.utils.url_utils import normalise_url
 
 log = logging.getLogger(__name__)
@@ -178,12 +180,16 @@ class TorConnectionManager:
                 raise ScrapeFailed('This URL is a file, not a web page')
 
             body = bytearray()
-            for chunk in response.iter_content(65536):
+            # A small first part, so that a file with a false label is refused before the rest of it is downloaded
+            for chunk in itertools.chain(itertools.islice(response.iter_content(HEAD), 1), response.iter_content(65536)):
+                if not body:
+                    refuse_file(chunk)
                 body += chunk
                 if len(body) > Config.MAX_HTML_SIZE:
                     raise ScrapeFailed('The page is too large')
                 if time.monotonic() > deadline:
                     raise ScrapeFailed('The site was too slow to respond', retry=True)
+        refuse_file(body)
         response._content = bytes(body)
         response.history = history
         return response

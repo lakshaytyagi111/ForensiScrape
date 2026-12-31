@@ -3,7 +3,7 @@ import { isThisComputer, loginState, QUESTIONS, setupLink } from './accounts'
 import type { Account } from './accounts'
 
 const account = (part: Partial<Account> = {}): Account => ({
-  id: 2, username: 'anna', email: null, role: 'user', is_active: true, has_password: true, link_expires_at: null, created_at: 0, ...part,
+  id: 2, username: 'anna', email: null, role: 'user', is_active: true, has_password: true, link_expires_at: null, created_at: 0, limits: [], ...part,
 })
 
 it('says what is special about a login', () => {

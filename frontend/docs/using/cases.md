@@ -14,7 +14,8 @@ A case collects answers, pages and notes about one topic.
 Answers in a case are written by a language model. They are leads, not findings.
 
 The report lists every source with its address, time and SHA-256 hash. The hashes and page quotes are checked again at that
-moment, and a mismatch is marked. Anyone with the file can read it, so share it with care.
+moment, and a mismatch is marked. For a page from which [embedded files](results.md) were removed, the hash of the saved copy is checked
+instead, and the report says so. Anyone with the file can read it, so share it with care.
 
 **Close** protects a case from new entries. **Delete** removes the case; the saved pages stay.
 

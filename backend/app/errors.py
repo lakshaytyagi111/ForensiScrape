@@ -6,6 +6,7 @@ class ScrapeFailed(Exception):
         self.retry = retry
         self.status_code = None  # if the site answered with an error
         self.retry_after = None  # seconds, if the site asked for a pause
+        self.before_contact = False  # refused before anything was sent
 
 
 class TorUnavailable(ScrapeFailed):
@@ -20,4 +21,21 @@ class DatabaseUnavailable(RuntimeError):
 
 
 class QueueFull(RuntimeError):
-    """Too many scrapes are waiting"""
+    """Too many scrapes of all users together are waiting"""
+
+    def __init__(self):
+        super().__init__('The system is busy. Try again in a few minutes')
+
+
+class LimitReached(RuntimeError):
+    """A limit of this user (limit_model.py). The message is shown to the user. limit 0: not allowed at all."""
+
+    def __init__(self, name, limit, used, reset_at=None, wait=None):
+        thing = 'question' if name == 'questions_per_day' else 'scrape'
+        many = f"{limit} {thing}{'' if limit == 1 else 's'}"
+        super().__init__(
+            f'Your account may not {"ask questions" if thing == "question" else "start scrapes"}. An administrator can change this' if limit == 0
+            else f'You can have {many} in progress. Wait for one to finish' if name == 'active_scrapes'
+            else f"You have reached your limit of {many} {'an hour' if name == 'scrapes_per_hour' else 'a day'}")
+        self.name, self.limit, self.used, self.reset_at, self.wait = name, limit, used, reset_at, wait
+        self.code = f'limit_{name}' if limit else 'not_allowed'

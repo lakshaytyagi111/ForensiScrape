@@ -12,7 +12,6 @@ import {
 } from '@/components/ui/card'
 import {
   Database,
-  Key,
   Activity,
   ArrowUpRight,
   Clock,
@@ -21,8 +20,6 @@ import {
 
 type DashboardData = {
   user_data: { username: string; email: string; role: string | null }
-  api_key_count: number
-  active_api_key_count: number
   scrap_counts: number
 }
 
@@ -78,11 +75,6 @@ export default function Dashboard() {
           </CardTitle>
         </CardHeader>
         <CardContent className="space-y-3 text-sm">
-          <StatRow
-            icon={Key}
-            label="API Keys"
-            value={data && `${data.api_key_count} total · ${data.active_api_key_count} active`}
-          />
           <StatRow
             icon={Database}
             label="Scraping Sessions"

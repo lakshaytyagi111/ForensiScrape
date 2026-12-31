@@ -2,14 +2,25 @@
 
 ## Start a scrape
 
-Open **Start Scrap**, enter one address and press **Start**. Your newest API key is already chosen. You may leave the page: the scrape goes on, and
-the result appears under **My Scraps**.
+Open **Start Scrap**, enter one address and press **Start**. You may leave the page: the scrape goes on, and the result appears
+under **My Scraps**. If it fails while you are away, you get an [alert](alerts.md).
 
-- Up to 5 of your scrapes can wait or run at the same time.
 - If someone scraped the same address in the last 24 hours, you get that result at once. Tick **Scrape again even if a recent result exists** to fetch it anew.
 - A failed visit is tried again by itself, up to 3 times.
 - Only web pages are saved. Pictures and other files are listed by address but never downloaded.
 - Addresses inside your own network, old onion addresses (version 2) and sites on the abuse list are refused.
+
+## Limits
+
+An administrator decides how much each user may scrape. Unless they changed it, you can start **60 scrapes an hour and 300 a day**, and
+5 can wait or run at the same time. What you have used is shown below the address and in your **Profile**.
+
+- *An hour* means the last 60 minutes. *A day* ends at midnight of the server; the app shows the time on your clock.
+- These do not count: a result that was reused, an address of yours that is already waiting or running, and a scrape that never reached the site because
+  it was refused or Tor was away.
+- A scrape that failed after reaching the site counts. Several attempts of one scrape count once.
+- At a limit the app says which one it is and, if that is known, when you can go on. The address you typed stays.
+- *The system is busy* is not your limit: too many scrapes of all users are waiting. Try again in a few minutes.
 
 ## What you get
 

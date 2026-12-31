@@ -1,9 +1,9 @@
 import json
 
 from app.db_pool import get_db_connection, transaction
+from app.models.limit_model import LimitModel
 
-QUESTIONS_PER_DAY = 200  # per user
-ACTIVE_PER_USER = 2
+ACTIVE_PER_USER = 2  # not a setting: more would only wait, because one task runs at a time
 
 
 class ChatRefused(Exception):
@@ -33,7 +33,7 @@ class ChatModel:
                 if not cursor.fetchone():
                     return None
             cursor.execute(
-                """SELECT COALESCE(SUM(status IN ('queued', 'running')), 0) AS active, COALESCE(SUM(created_at >= CURDATE()), 0) AS today,
+                """SELECT COALESCE(SUM(status IN ('queued', 'running')), 0) AS active,
                           COALESCE(SUM(status IN ('queued', 'running') AND chat_id <=> %s), 0) AS here
                    FROM agent_runs WHERE requested_by = %s AND chat_id IS NOT NULL""", (chat_id, user_id))
             counts = cursor.fetchone()
@@ -41,8 +41,7 @@ class ChatModel:
                 raise ChatRefused('Wait for the answer to your last question, or stop it', 409)
             if counts['active'] >= ACTIVE_PER_USER:
                 raise ChatRefused('You have questions waiting in other chats already', 429)
-            if counts['today'] >= QUESTIONS_PER_DAY:
-                raise ChatRefused(f'You can ask {QUESTIONS_PER_DAY} questions a day', 429)
+            LimitModel.take_question(cursor, user_id)
             if chat_id is None:
                 cursor.execute('INSERT INTO chats (user_id, title, created_at, updated_at) VALUES (%s, %s, NOW(), NOW())',
                                (user_id, ' '.join(question.split())[:80]))

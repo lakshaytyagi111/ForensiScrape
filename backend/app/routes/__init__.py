@@ -1,9 +1,9 @@
 from .auth_routes import auth_bp
 from .user_routes import user_bp
-from .api_routes import api_bp
 from .admin_routes import admin_bp
 from .user_admin_routes import user_admin_bp
 from .settings_routes import settings_bp
+from .limit_routes import limit_bp
 from .agent_routes import agent_bp
 from .chat_routes import chat_bp
 from .case_routes import case_bp
@@ -15,10 +15,10 @@ from app.middlewares.auth_required import load_user
 def init_routes(app):
     app.register_blueprint(auth_bp)
     app.register_blueprint(user_bp)
-    app.register_blueprint(api_bp)
     app.register_blueprint(admin_bp)
     app.register_blueprint(user_admin_bp)
     app.register_blueprint(settings_bp)
+    app.register_blueprint(limit_bp)
     app.register_blueprint(agent_bp)
     app.register_blueprint(chat_bp)
     app.register_blueprint(case_bp)

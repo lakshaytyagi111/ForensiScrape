@@ -3,6 +3,7 @@ import secrets
 from app.config import Config
 from app.db_pool import get_db_connection, transaction
 from app.errors import QueueFull
+from app.models.limit_model import LimitModel
 from app.models.site_model import SiteModel
 from app.utils.url_utils import url_hash
 
@@ -22,45 +23,47 @@ class JobModel:
     """
 
     @staticmethod
-    def create(user_id, api_key_id, url, force_refresh=False):
-        """Queue a scrape and return its id. Repeating a request that is still active returns the same job."""
+    def create(user_id, url, force_refresh=False, api_key_id=None, cursor=None):
+        """
+        Queue a scrape and return its id. Repeating a request that is still active returns the same job.
+
+        Raises LimitReached or QueueFull. cursor: to do it in the transaction of the caller. An API key is not needed.
+        """
+        if cursor is None:
+            with transaction() as conn, conn.cursor() as cursor:
+                return JobModel.create(user_id, url, force_refresh, api_key_id, cursor)
         digest = url_hash(url)
-        with transaction() as conn, conn.cursor() as cursor:
-            # One request of a user at a time: else two could pass the limit together
-            cursor.execute('SELECT id FROM users WHERE id = %s FOR UPDATE', (user_id,))
-            cursor.execute(
-                """SELECT id FROM scrape_jobs
-                   WHERE user_id = %s AND url_hash = %s AND status IN ('queued', 'running') LIMIT 1""",
-                (user_id, digest))
-            active = cursor.fetchone()
-            if active:
-                return active['id']
+        # One request of a user at a time: else two could pass the limits together
+        cursor.execute('SELECT id FROM users WHERE id = %s FOR UPDATE', (user_id,))
+        cursor.execute(
+            """SELECT id FROM scrape_jobs
+               WHERE user_id = %s AND url_hash = %s AND status IN ('queued', 'running') LIMIT 1""",
+            (user_id, digest))
+        active = cursor.fetchone()
+        if active:
+            return active['id']
 
-            cursor.execute(
-                """SELECT COUNT(*) AS total, COALESCE(SUM(user_id = %s), 0) AS mine
-                   FROM scrape_jobs WHERE status IN ('queued', 'running')""", (user_id,))
-            counts = cursor.fetchone()
-            if counts['mine'] >= Config.MAX_ACTIVE_JOBS_PER_USER:
-                raise QueueFull('You already have several scrapes in progress. Wait for one to finish')
-            if counts['total'] >= Config.MAX_ACTIVE_JOBS:
-                raise QueueFull('The system is busy. Try again in a few minutes')
+        LimitModel.check_scrape(cursor, user_id)
+        cursor.execute("SELECT COUNT(*) AS n FROM scrape_jobs WHERE status IN ('queued', 'running')")
+        if cursor.fetchone()['n'] >= Config.MAX_ACTIVE_JOBS:
+            raise QueueFull()
 
-            # Trying again answers the alert about the last failure. Reading first and then changing by id locks
-            # nothing in the queue; there is hardly ever something to change
-            cursor.execute(
-                """SELECT id FROM scrape_jobs
-                   WHERE user_id = %s AND url_hash = %s AND status = 'failed' AND failure_seen = 0""", (user_id, digest))
-            failed = [row['id'] for row in cursor.fetchall()]
-            if failed:
-                cursor.execute('UPDATE scrape_jobs SET failure_seen = 1 WHERE id IN %s', (tuple(failed),))
+        # Trying again answers the alert about the last failure. Reading first and then changing by id locks
+        # nothing in the queue; there is hardly ever something to change
+        cursor.execute(
+            """SELECT id FROM scrape_jobs
+               WHERE user_id = %s AND url_hash = %s AND status = 'failed' AND failure_seen = 0""", (user_id, digest))
+        failed = [row['id'] for row in cursor.fetchall()]
+        if failed:
+            cursor.execute('UPDATE scrape_jobs SET failure_seen = 1 WHERE id IN %s', (tuple(failed),))
 
-            job_id = secrets.token_hex(16)
-            cursor.execute(
-                """INSERT INTO scrape_jobs (id, user_id, api_key_id, url, url_hash, force_refresh,
-                                            message, run_after, created_at, updated_at)
-                   VALUES (%s, %s, %s, %s, %s, %s, 'Waiting to start', NOW(), NOW(), NOW())""",
-                (job_id, user_id, api_key_id, url, digest, bool(force_refresh)))
-            return job_id
+        job_id = secrets.token_hex(16)
+        cursor.execute(
+            """INSERT INTO scrape_jobs (id, user_id, api_key_id, url, url_hash, force_refresh,
+                                        message, run_after, created_at, updated_at)
+               VALUES (%s, %s, %s, %s, %s, %s, 'Waiting to start', NOW(), NOW(), NOW())""",
+            (job_id, user_id, api_key_id, url, digest, bool(force_refresh)))
+        return job_id
 
     @staticmethod
     def get(job_id, user_id):
@@ -139,11 +142,14 @@ class JobModel:
     @staticmethod
     def finish_reused(job, session_id):
         JobModel._update_claimed(
-            job, "status = 'done', message = 'Loaded from an earlier scrape', session_id = %s, reused = 1", (session_id,))
+            job, "status = 'done', message = 'Loaded from an earlier scrape', session_id = %s, reused = 1, counted = 0",
+            (session_id,))
 
     @staticmethod
-    def fail(job, message):
-        JobModel._update_claimed(job, "status = 'failed', message = %s, failure_seen = 0", (message[:500],))
+    def fail(job, message, counted=True):
+        """counted: whether it uses up the limits of the user"""
+        JobModel._update_claimed(
+            job, "status = 'failed', message = %s, failure_seen = 0, counted = %s", (message[:500], bool(counted)))
 
     @staticmethod
     def failures(user_id, limit=20):

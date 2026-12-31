@@ -1,7 +1,7 @@
 # The whole installation:  docker compose up -d
 # How to use it: frontend/docs/getting-started/install-docker.md. Why it is built this way: backend/docs/ARCHITECTURE.md
 #
-# Needs Docker Compose 2.24 or newer. Images are fixed by their digest, so everybody runs the same ones.
+# Needs Docker Compose 2.24.4 or newer. Images are fixed by their digest, so everybody runs the same ones.
 
 name: forensiscrape  # fixed: with the name of the folder, renaming it would start with an empty database
 
@@ -120,6 +120,8 @@ services:
     ports:
       - "127.0.0.1:${FRONTEND_PORT:-8080}:8080"  # this computer only. For others: deploy/compose.server.yml
     networks: [inside, edge]
+    sysctls:
+      net.ipv4.ip_default_ttl: 1  # its packets reach only direct neighbours: this computer and the other containers
     dns: *no-dns
     depends_on:
       backend: {condition: service_healthy}
@@ -188,8 +190,8 @@ networks:
   inside:
     internal: true  # Docker gives it no route to anywhere else
   outside: {}
-  edge:  # Docker can publish a port only on a network that is not internal. Without masquerading, no answer
-    driver_opts:  # from the internet finds the way back, so the web server cannot connect to anything there
+  edge:  # Docker can publish a port only on a network that is not internal, so this one has a way out. The web server
+    driver_opts:  # never uses it, and see its sysctls. This is one more obstacle, but Docker Desktop translates addresses anyway
       com.docker.network.bridge.enable_ip_masquerade: "false"
 
 volumes:

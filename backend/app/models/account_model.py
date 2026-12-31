@@ -3,6 +3,7 @@ import secrets
 from contextlib import contextmanager
 
 from app.db_pool import get_db_connection, transaction
+from app.models.limit_model import LimitModel
 from app.models.log_model import LogModel
 from app.models.settings_model import Refused, admin_transaction, lock_user, require_operator
 from app.models.user_model import DELETED, NameTaken, UserModel, name_problem
@@ -77,8 +78,9 @@ class AccountModel:
                    FROM users u JOIN roles r ON r.id = u.role_id LEFT JOIN setup_links l ON l.user_id = u.id
                    WHERE u.username <> %s ORDER BY u.username""", (NO_PASSWORD, DELETED))
             users = list(cursor.fetchall())
+            limits = LimitModel.usage_of_all(cursor)
         for user in users:
-            user.update(is_active=bool(user['is_active']), has_password=bool(user['has_password']))
+            user.update(is_active=bool(user['is_active']), has_password=bool(user['has_password']), limits=limits.get(user['id'], []))
         return users
 
     @staticmethod

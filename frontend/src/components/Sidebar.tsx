@@ -7,7 +7,6 @@ import {
   Bug,
   Bot,
   MessageSquare,
-  Key,
   User,
   LogOut,
   Settings
@@ -100,9 +99,6 @@ export default function Sidebar({ user, onLoggedOut }: { user: UserInfo | null; 
         </NavLink>
         <NavLink to="investigator" icon={<MessageSquare className="w-4 h-4" />}>
           Investigation chat
-        </NavLink>
-        <NavLink to="api-keys" icon={<Key className="w-4 h-4" />}>
-          API Keys
         </NavLink>
         {/* The server checks the role again on every request */}
         {user?.role === 'admin' && (

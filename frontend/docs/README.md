@@ -28,6 +28,7 @@ The code is in one project, [ForensiScrape](https://github.com/lakshaytyagi111/F
 
 - **Scrape**: open one page once and save it.
 - **Crawler**: visits approved sites by itself and follows their links. Only administrators control it.
-- **Saved page**: the HTML as received, with its time, address and SHA-256 hash. Pictures and files are never downloaded.
+- **Saved page**: the HTML as received, with its time, address and SHA-256 hash. Pictures and files are never downloaded, and
+  files embedded in the page are removed before saving.
 - **Fingerprint**: a short description of a page's structure, text or contacts, used to recognise the same site at another address.
 - **Agent**: a language model with one task. It reads and proposes; a person decides.

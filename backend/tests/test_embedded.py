@@ -192,3 +192,26 @@ def test_a_page_of_tiny_files_does_not_grow_without_end():
 def test_has_embedded():
     assert not has_embedded('http://a.test/wiki/Metadata:Foo/x,y')
     assert has_embedded(f'http://a.test/?x={URL}') and not has_embedded('http://a.test/data:1,2') and not has_embedded('')
+
+
+@pytest.mark.parametrize('before', ['data:<p>', 'data:"', 'data:)'])
+def test_text_before_a_file_is_kept(before):
+    text, removed = remove_embedded(before + 'data:image/png;base64,QUJD')
+    assert text.startswith(before + 'data:removed;') and removed == 1
+
+
+def test_searching_in_parts_and_shortcuts_find_the_same(monkeypatch):
+    """Long texts are searched in parts, so that other requests are served. An address across a border must not be missed"""
+    import random
+    from app.utils import embedded
+    pieces = [*SPELLINGS.values(), 'd', 'a', 't', 'data:', '&#100;', '&#9;', '\t', ' ', '&amp;', '"', "'", '(', ')', ',', '/', 'image/png', 'base64', '%89', '\\', '<i a=', '>',
+              'word', '&#', '0', '64;', FILE, 'url(', '=', ';', 'x' * 40, 'data:x/y,z', 'data:a,b', '<a href="/x?a=1&amp;b=2">']
+    rng = random.Random(5)
+    for size in (1, 7, 64):
+        for _ in range(400):
+            text = ''.join(rng.choice(pieces) for _ in range(rng.randrange(1, 14)))
+            monkeypatch.setattr(embedded, 'PART', 10 ** 9)
+            whole = remove_embedded(text), has_embedded(text)
+            monkeypatch.setattr(embedded, 'PART', size)
+            monkeypatch.setattr(embedded, 'MANY_MISSES', rng.choice((-1, 0, 1000)))
+            assert (remove_embedded(text), has_embedded(text)) == whole, (size, text)

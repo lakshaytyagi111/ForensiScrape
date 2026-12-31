@@ -1,10 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
-import type { FormEvent } from 'react'
+import type { FormEvent, ReactNode } from 'react'
 import { useLoad } from '../hooks/useLoad'
 import ErrorPage from '../pages/ErrorPage'
 import { loginState, QUESTIONS, ROLES } from '../services/accounts'
 import type { Account } from '../services/accounts'
 import api, { ApiError } from '../services/api'
+import { changesOf, getSettings } from '../services/installSettings'
+import { draftsOf, LIMITS, ownOf, valuesOf, valueText } from '../services/limits'
+import type { LimitDrafts, OwnLimits } from '../services/limits'
 import { askBeforeLeaving } from '../services/unsaved'
 import AppLink from './AppLink'
 import LoadFailed from './LoadFailed'
@@ -16,6 +19,7 @@ import { Button } from './ui/button'
 import { Card, CardContent } from './ui/card'
 import { Input } from './ui/input'
 import TextField from './TextField'
+import UserLimits from './UserLimits'
 
 const getUsers = async (): Promise<Account[]> => (await api.get('/api/admin/users')).data
 const day = (seconds: number) => new Date(seconds * 1000).toLocaleDateString()
@@ -23,15 +27,36 @@ const time = (seconds: number) => new Date(seconds * 1000).toLocaleString()
 
 export default function Users({ self }: { self: number }) {
   const { data: users, error: failure, reload } = useLoad(getUsers)
+  const settings = useLoad(getSettings) // only for what "Default" means. Without it the limits still work
+  const [editing, setEditing] = useState<{ id: number; saved: OwnLimits; drafts: LimitDrafts } | null>(null)
   const [links, setLinks] = useState<NewLink[]>([])
   const [search, setSearch] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [message, setMessage] = useState('')
   const busy = useRef(false)
-  const list = useRef<HTMLHeadingElement>(null)
+  const heading = useRef<HTMLHeadingElement>(null)
+  const list = useRef<HTMLDivElement>(null)
 
+  const changes = editing ? changesOf(editing.saved, valuesOf(editing.drafts)) : {}
+  const dirty = Object.keys(changes).length > 0
   const names = links.map(link => link.username).join(', ')
-  useEffect(() => (names ? askBeforeLeaving(`Leave this page? The setup link for ${names} is not shown again.`) : undefined), [names])
+  // One question for both: only one can be registered at a time
+  const question = names
+    ? `Leave this page? The setup link for ${names} is not shown again.${dirty ? ' The changed limits are not saved either.' : ''}`
+    : dirty ? 'Leave without saving the limits?' : null
+  useEffect(() => (question ? askBeforeLeaving(question) : undefined), [question])
+
+  const openLimits = (user: Account) => {
+    if (dirty && !window.confirm('Close this form without saving the limits?')) return
+    if (editing?.id === user.id) return setEditing(null)
+    const saved = ownOf(user.limits)
+    setEditing({ id: user.id, saved, drafts: draftsOf(saved) })
+    settings.reload()
+  }
+  const closeLimits = (user: Account) => {
+    setEditing(null)
+    list.current?.querySelector<HTMLElement>(`#limits-${user.id}`)?.focus()
+  }
 
   const showLink = (link: NewLink) => setLinks(old => [link, ...old.filter(other => other.id !== link.id)])
 
@@ -59,14 +84,14 @@ export default function Users({ self }: { self: number }) {
   return (
     <div className="space-y-6">
       {links.map(link => (
-        <SetupLinkCard key={link.token} link={link} onDone={() => { forget(link.id); list.current?.focus() }} />
+        <SetupLinkCard key={link.token} link={link} onDone={() => { forget(link.id); heading.current?.focus() }} />
       ))}
       <AddUser onAdded={link => { showLink(link); setError(null); setMessage(''); reload() }} />
 
-      <Card>
+      <Card ref={list}>
         <CardContent className="space-y-4 p-5">
           <div className="flex flex-wrap items-center gap-3">
-            <h2 ref={list} tabIndex={-1} className="text-lg font-semibold outline-none">Users{users && ` (${users.length})`}</h2>
+            <h2 ref={heading} tabIndex={-1} className="text-lg font-semibold outline-none">Users{users && ` (${users.length})`}</h2>
             <Input className="w-56 sm:ml-auto" aria-label="Search users" placeholder="Search name or email" value={search} onChange={e => setSearch(e.target.value)} />
           </div>
           {error && <p role="alert" className="text-sm text-danger">{error}</p>}
@@ -80,6 +105,12 @@ export default function Users({ self }: { self: number }) {
               <ul className="divide-y">
                 {shown.map(user => (
                   <Row key={user.id} user={user} isSelf={user.id === self}
+                    limits={editing?.id !== user.id ? null : (
+                      <UserLimits user={user} settings={settings.data} changes={changes} drafts={editing.drafts}
+                        onChange={drafts => setEditing({ ...editing, drafts })} onCancel={() => closeLimits(user)}
+                        onSaved={() => { closeLimits(user); act(null, async () => {}, `The limits of ${user.username} are saved.`) }} />
+                    )}
+                    onLimits={() => openLimits(user)}
                     onRole={() => user.role === 'admin'
                       ? act(QUESTIONS.removeAdmin(user), () => put(user, { role: 'user' }), `${user.username} is a normal user now.`)
                       : act(QUESTIONS.makeAdmin(user), () => put(user, { role: 'admin' }), `${user.username} is an administrator now.`)}
@@ -102,10 +133,11 @@ export default function Users({ self }: { self: number }) {
   )
 }
 
-type RowProps = { user: Account; isSelf: boolean; onRole: () => void; onActive: () => void; onLink: () => void; onEnd: () => void }
+type RowProps = { user: Account; isSelf: boolean; limits: ReactNode; onLimits: () => void; onRole: () => void; onActive: () => void; onLink: () => void; onEnd: () => void }
 
-function Row({ user, isSelf, onRole, onActive, onLink, onEnd }: RowProps) {
+function Row({ user, isSelf, limits, onLimits, onRole, onActive, onLink, onEnd }: RowProps) {
   const login = loginState(user)
+  const own = user.limits.filter(limit => limit.own !== 'default')
   return (
     <li className="space-y-2 py-4 text-sm" data-user={user.username}>
       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
@@ -114,20 +146,26 @@ function Row({ user, isSelf, onRole, onActive, onLink, onEnd }: RowProps) {
         {login && <span className={user.is_active ? '' : 'text-danger'}>{login.text}{login.until && ` ${time(login.until)}`}</span>}
       </div>
       <p className="text-xs text-muted-foreground">Since {day(user.created_at)}{user.email && ` · ${user.email}`}</p>
-      {isSelf ? (
+      {own.length > 0 && (
+        <p className="text-xs text-muted-foreground">Own limits: {own.map(limit => `${LIMITS[limit.name].label} ${valueText(limit.own)}`).join(', ')}</p>
+      )}
+      {isSelf && (
         <p className="text-xs text-muted-foreground">
-          You cannot change your own account here, so that an administrator always remains. Your name and password
+          Of your own account you can change only the limits here, so that an administrator always remains. Your name and password
           are in your <AppLink className="underline" href="/profile">profile</AppLink>; another administrator can change the rest.
         </p>
-      ) : (
-        // The first two always exist, so the focus stays on them after a change
-        <div className="flex flex-wrap gap-2">
+      )}
+      {/* The first ones always exist, so the focus stays on them after a change */}
+      <div className="flex flex-wrap gap-2">
+        {!isSelf && <>
           <Button size="sm" variant="outline" onClick={onRole}>{user.role === 'admin' ? 'Remove admin role' : 'Make admin'}<Of user={user} /></Button>
           <Button size="sm" variant="outline" onClick={onActive}>{user.is_active ? 'Deactivate' : 'Activate'}<Of user={user} /></Button>
           {user.is_active && <Button size="sm" variant="outline" onClick={onLink}>New setup link<Of user={user} /></Button>}
           {user.is_active && user.has_password && <Button size="sm" variant="outline" onClick={onEnd}>End sessions<Of user={user} /></Button>}
-        </div>
-      )}
+        </>}
+        <Button size="sm" variant="outline" id={`limits-${user.id}`} aria-expanded={limits !== null} onClick={onLimits}>Limits<Of user={user} /></Button>
+      </div>
+      {limits}
     </li>
   )
 }

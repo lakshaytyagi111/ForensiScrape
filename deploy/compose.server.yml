@@ -34,7 +34,7 @@ services:
     ports: !reset []  # nobody may go around Caddy, because nginx now believes what it says about addresses
     environment:
       TRUST_FORWARDED_FROM: 0.0.0.0/0
-    networks: [proxy]
+    networks: !override [inside, proxy]  # without a port to publish, it needs no network with a way out
 
 networks:
   proxy:

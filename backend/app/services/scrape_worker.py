@@ -134,13 +134,14 @@ class ScrapeWorker:
             if min(job['age'], outage) < Config.TOR_WAIT_SECONDS:
                 self._requeue(job, 15, 'Waiting for Tor to come back', count_attempt=False)
             else:
-                self._fail(job, str(e))
+                self._fail(job, str(e), counted=job['attempts'] > 1)
         except ScrapeFailed as e:
             if e.retry and job['attempts'] < Config.JOB_MAX_ATTEMPTS:
                 extensions.tor_manager.new_circuit()  # a bad circuit is a common cause
                 self._requeue(job, 5 * 3 ** (job['attempts'] - 1) + random.randint(0, 3), f'{e}. Trying again')
             else:
-                self._fail(job, str(e))
+                # Free only if no attempt, this one or an earlier one, sent anything to the site
+                self._fail(job, str(e), counted=not e.before_contact or job['attempts'] > 1)
         except (DatabaseUnavailable, pymysql.err.OperationalError, pymysql.err.InterfaceError):
             raise  # cannot record anything now; the lease expires and the job runs again
         except Exception:
@@ -160,6 +161,11 @@ class ScrapeWorker:
             return
 
         self._progress(job, f"Fetching the page through Tor (attempt {job['attempts']} of {Config.JOB_MAX_ATTEMPTS})")
+        try:
+            extensions.tor_manager.refuse(job['url'])
+        except ScrapeFailed as e:
+            e.before_contact = True  # fetch_data asks again, but its error could also come from a redirect
+            raise
         response = extensions.tor_manager.fetch_data(job['url'])
 
         self._progress(job, 'Analysing the page')
@@ -188,8 +194,8 @@ class ScrapeWorker:
         JobModel.requeue(job, delay, message, count_attempt)
         self._notify(job, 'queued', message)
 
-    def _fail(self, job, message):
-        JobModel.fail(job, message)
+    def _fail(self, job, message, counted=True):
+        JobModel.fail(job, message, counted)
         self._notify(job, 'failed', message)
 
     @staticmethod

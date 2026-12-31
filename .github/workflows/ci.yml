@@ -46,6 +46,8 @@ jobs:
           python-version: "3.11"
           cache: pip
           cache-dependency-path: backend/requirements.txt
+      # Newer versions accept more, and this one is in the Docker image
+      - run: python -m compileall -q -x '/\.' . ../deploy ../scripts
       - run: pip install -r requirements.txt pytest
       - run: python -m pytest
         env:
@@ -169,19 +171,8 @@ jobs:
 
       - name: No way to the internet except Tor
         run: |
-          # GitHub itself, which this computer talks to anyway. The first call shows that the test can succeed
-          address=$(getent ahostsv4 github.com | awk 'NR == 1 {print $1}')
-          connect="import socket, sys; socket.create_connection((sys.argv[1], 443), timeout=8)"
-          docker run --rm forensiscrape-backend python -c "$connect" "$address"
-          for service in backend db frontend; do
-            for target in "$address" github.com; do
-              if docker run --rm --network "container:$(docker compose ps -q $service)" forensiscrape-backend \
-                  python -c "$connect" "$target" 2> "$RUNNER_TEMP/error"; then
-                echo "$service reached $target"; exit 1
-              fi
-              echo "$service to $target: $(tail -n 1 "$RUNNER_TEMP/error")"
-            done
-          done
+          OWN_TTL=64 bash deploy/check_network.sh backend db
+          bash deploy/check_network.sh frontend  # only ordinary connections: see "Installation with Docker" in ARCHITECTURE.md
 
       - name: Restarts keep everything, also with a new address of the backend
         run: |
@@ -225,6 +216,7 @@ jobs:
           docker compose up -d frontend caddy
           $CHECK https://localhost tester --insecure < "$RUNNER_TEMP/password"
           if curl -s -o /dev/null http://localhost:8080; then echo 'There is a way around Caddy'; exit 1; fi
+          OWN_TTL=64 bash deploy/check_network.sh backend db frontend
 
       - name: What happened
         if: failure()

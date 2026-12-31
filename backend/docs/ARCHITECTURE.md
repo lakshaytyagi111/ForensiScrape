@@ -19,12 +19,13 @@ flowchart LR
 
 ## A scrape from start to end
 
-1. `POST /scrap/jobs` checks the API key, normalises the URL (rejecting internal addresses and mistyped onion
-   addresses) and inserts a `queued` row in `scrape_jobs`.
+1. `POST /scrap/jobs` needs a login and no API key. It normalises the URL (rejecting internal addresses and mistyped onion
+   addresses), checks the limits of the user and inserts a `queued` row in `scrape_jobs`.
 2. A worker claims the row with one atomic `UPDATE`. The claim has a random token and a lease.
 3. If anybody scraped the same URL in the last `SCRAPE_REUSE_HOURS`, the job ends with that session.
    If the same URL is being fetched right now, the job waits for it.
-4. `tor_manager` fetches the page: Tor verified, redirects followed by hand, limits on size, type and total time.
+4. `tor_manager` fetches the page: Tor verified, redirects followed by hand, limits on size, type and total time. A picture or
+   another file sent as a web page is refused after its first kilobyte, whatever its label (see "Files sent as pages").
 5. `analyser_model` parses it in a real thread, because parsing is CPU work that would block gevent.
 6. The session, its indicators, provenance and fingerprints, and `status = done` are saved in one transaction.
 7. The browser polls `GET /scrap/jobs/<id>`, then reads `/result`. `job_update` events make it poll sooner.
@@ -50,8 +51,8 @@ flowchart LR
 - **`tor_down`** (everybody) appears when `down_since` is more than 30 seconds ago. A site that does not answer never causes it.
 - **`crawler_paused`** (number of sites paused after failures) and **`agents`** (no model) are for administrators.
 
-The page asks every few seconds, so `GET /alerts` is left out of the request log. `JobModel.create()` locks the user's row, so
-simultaneous requests cannot pass the limit of active scrapes together.
+The page asks every 15 seconds while its tab is visible (`frontend/src/services/alerts.ts`, one loop for all pages), so `GET /alerts` is left
+out of the request log. It marks only failures that it has shown.
 
 ## Crawler
 
@@ -136,6 +137,20 @@ Images are never downloaded, but a `data:` address brings one inside the HTML. `
   exception: a tiny icon of up to 190 characters used to be stored as an `asset` path, and no longer is.
 - Not recognised: a file that a script puts together from pieces, or base64 text without a `data:` address. Drawings written as SVG
   elements stay. Pages saved before migration 011 are not rewritten.
+
+Long texts are searched in parts of 500,000 characters, so other requests wait a fraction of a second at most.
+
+## Files sent as pages
+
+`file_types.py` refuses a body with a known signature at its start (pictures, video, sound, PDF, Office, archives, programs), also
+behind blanks or a byte order mark, and any body with a NUL byte that is not valid UTF-16 or UTF-32. Signatures that normal text can
+begin with, such as `GIF89a` or `BM`, need a control character as well. The label is never trusted.
+
+- SVG passes: it is text, a browser reads it as markup when it is sent as HTML, and we store drawings inside pages anyway.
+- A normal page with a stray NUL byte is refused too. That is the price of not saving unknown files.
+- For the crawler such a page counts as failed, not the site. A `robots.txt` like this means unknown rules, so nothing is opened.
+- UTF-16 and UTF-32 are recognised from the bytes, for `robots.txt` too. Pages in them that were saved before 2026-12-31 may hold a NUL
+  between the letters and have fingerprints that match nothing.
 
 ## Finding a site again
 
@@ -261,7 +276,7 @@ questions. `gemma4-6gb` and `qwen3:8b` passed the same checks. Far too few to cl
   shows the lookups as they happen. The last 4 answered turns and their quotes go to the model again.
 - **Answers:** quotes must be exact, and a wallet, e-mail or onion address that no lookup returned is refused. An answer without
   any quote is marked as such. Ordinary sentences are not checked, so an answer can still be wrong.
-- **Limits:** 8 lookups, 14 model calls (one more try if the model crashes) and 10 minutes per question; 200 questions a day and 2 at a time per user.
+- **Limits:** 8 lookups, 14 model calls (one more try if the model crashes) and 10 minutes per question; 2 at a time per user, and a number a day that administrators set ("Limits per user").
 - One question at a time for all users: with many users this queue is the bottleneck.
 
 ### Cases and watches
@@ -302,6 +317,48 @@ account has. Others are listed apart (`common_identifiers`). It sees at most the
 - **Log:** `crawl_log` records changes to users, settings, crawler, agents and the abuse list, with the name at that time. It is written in
   the transaction of the change. Never passwords, tokens, keys, page titles or text; tasks of agents appear with their number only.
 
+## Limits per user
+
+Administrators set a default for everybody (`PUT /admin/settings`) and exceptions for single users (`PUT /admin/users/<id>/limits`).
+A value is a number, `"unlimited"` (NULL in the database), or for one user `"default"`. 0 allows nothing. Administrators are not exempt,
+but can change their own limits. Every change is logged.
+
+| Name | Default | Frees |
+|---|---|---|
+| `scrapes_per_hour` | 60 | When fewer than the limit were started in the last 60 minutes |
+| `scrapes_per_day` | 300 | At midnight of the database |
+| `active_scrapes` | 5 | When a scrape ends |
+| `questions_per_day` | 200 | At midnight of the database |
+
+- **One place.** `JobModel.create()` and `ChatModel.ask()` lock the row of the user, then ask `LimitModel`, then insert, in one transaction. So
+  simultaneous requests, several logins or a second process cannot pass together. New ways to start a scrape must use `JobModel.create()`,
+  with `cursor=` if they have a transaction of their own.
+- **No counters in memory.** Scrapes are counted from `scrape_jobs`. Questions are counted in `users`, because deleting a chat deletes its
+  questions, which used to give them back.
+- **Ceilings of the server**, from the environment: `MAX_ACTIVE_JOBS_PER_USER` (50) caps `active_scrapes`, also if it is unlimited, and
+  `MAX_ACTIVE_JOBS` (200) is for everybody together. The second is not locked: users who start at the same instant can pass it by a few.
+- **Lowering a limit** stops nothing that waits or runs. It only refuses new work.
+
+| Scrape | Counts per hour and day |
+|---|---|
+| Answered with an earlier result (`reused`) | No. While it waits it does, because nobody knows yet |
+| The same address again while it still waits or runs | No: it is the same job |
+| Several attempts of one scrape | Once |
+| Failed after the site was contacted, or given up after crashes | Yes |
+| Blocked by the abuse list before the first contact, or Tor was away until the end | No, unless an earlier attempt reached the site |
+
+Never counted: the crawler (it belongs to the installation and has its own limits per day and site), loading the abuse list, watches (they
+only compare pages that are saved anyway), reading saved pages, and tasks that administrators give to agents outside the chat (a daily
+number of their own). At a limit, an address that somebody saved already cannot be requested either.
+
+A refusal is `LimitReached`, answered in `run.py`: 429 with `Retry-After`, `code: "limit_<name>"`, `name`, `limit`, `used` and `reset_at` (Unix
+seconds, null for `active_scrapes`). 403 with `code: "not_allowed"` if the limit is 0. If several limits are reached, it names the one that
+lasts longest. `QueueFull` is 429 with `code: "queue_full"`. `GET /limits` shows users their own numbers.
+
+**After an update from an older version** scrapes are limited to 60 an hour and 300 a day, which were unlimited before; 5 in progress and 200
+questions a day are as before. Administrators can choose "unlimited". `MAX_ACTIVE_JOBS_PER_USER` in `.env` is now only the ceiling:
+who had set it above 5 must enter that number in the panel too. Scrapes of the hour and day before the update count, questions start at 0.
+
 ## Provenance
 
 Times leave the API as Unix seconds or as ISO 8601: `fetched_at` in UTC with `Z`, all others in the server's local time with its
@@ -322,6 +379,8 @@ calculated on request, never stored.
   `scraping_sessions` and its `scraped_*` tables. Rebuilt from the queries in the code, because the original definition
   was lost. Existing tables are left as they are.
 - `001_scrape_jobs.sql`: the queue.
+- `012_limits.sql`: four columns of `install_settings`, `user_limits`, `scrape_jobs.counted`, `users.questions_day` and `questions_today`.
+  `scrape_jobs.api_key_id` may be NULL.
 - `011_saved_copy.sql`: `page_captures.removed_data` and `saved_sha256`.
 - `010_job_alerts.sql`: `scrape_jobs.failure_seen`.
 - `009_accounts.sql`: `install_settings`, `setup_links`, `users.session_version`, `crawl_log.actor` and `area`, the user `(deleted)`.
@@ -348,7 +407,7 @@ column sizes from `information_schema` and shortens text to fit.
   the version in the cookie. Raising it ends all logins of a user: a password change, a setup link, a deactivation, "end sessions".
 - Roles (`user`, `admin`, `LEA`) are read from the database per request. Everything under `/admin` needs `admin`.
   `LEA` exists only in older installations and is never given.
-- API keys alone give no access. Wrong setup links count as failed logins; at most 10 new accounts per address and hour.
+- There are no API keys at present: only a login gives access. Old rows in `api_keys` open nothing. Wrong setup links count as failed logins; at most 10 new accounts per address and hour.
 - Client address: `ProxyFix` with `TRUSTED_PROXIES`. It must equal the number of proxies in front of the app: too low and
   all users share one address (and its login limit), too high and clients can fake theirs.
 
@@ -369,8 +428,12 @@ flowchart LR
 ```
 
 - **Only Tor gets out.** `inside` is `internal: true`, so Docker gives it no gateway. Backend, database and model are in no other network, and
-  their name server is one that does not exist, because older Docker versions passed names on. nginx also needs `edge`, since a port
-  cannot be published otherwise; without masquerading, answers from the internet do not find the way back.
+  their name server is one that does not exist, because older Docker versions passed names on.
+- **nginx** contacts nobody but the backend, so the following is a second line of defence. On a server it is only in internal networks too. On one
+  computer it also needs `edge`, since a port cannot be published otherwise, and `edge` has a way out. Its packets therefore start
+  with a TTL of 1: they reach direct neighbours, and the next router drops them. **This stops ordinary connections, not an attacker** who
+  runs own code in this container, because a program may set another TTL. Switching off masquerading on `edge` stops that one too where
+  nobody else translates addresses, but not on Docker Desktop (measured). `deploy/check_network.sh` tests exactly this.
 - **Secrets** are made by `init` before every start, and only if they are missing. If one is missing beside a database, nothing starts. The files are
   complete or absent, and a second start at the same time cannot replace them. The backend cannot see the root password.
 - **Address of a visitor:** nginx *replaces* `X-Forwarded-For` with the address it sees, or, behind Caddy, with the one that Caddy reports. So

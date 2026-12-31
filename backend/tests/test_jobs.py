@@ -19,8 +19,8 @@ def worker(db):
     return ScrapeWorker()
 
 
-def submit(client, url='http://shop.test/', key='key1', **extra):
-    response = client.post('/scrap/jobs', json={'url': url, 'api_key_key': key, **extra})
+def submit(client, url='http://shop.test/', **extra):
+    response = client.post('/scrap/jobs', json={'url': url, **extra})
     assert response.status_code == 202, response.text
     return response.json['data']['job_id']
 
@@ -69,14 +69,14 @@ def test_second_user_gets_the_saved_scrape(client, worker, db, tor):
     run_next(worker, db)
     tor.seen.clear()
     other = client(2)
-    job_id = submit(other, 'HTTP://SHOP.test', key='key2')
+    job_id = submit(other, 'HTTP://SHOP.test')
     run_next(worker, db)
     job = status(other, job_id)
     assert job['status'] == 'done' and job['reused'] and not tor.seen
     assert other.get(f'/scrap/jobs/{job_id}/result').status_code == 200
     assert len(other.get('/scrap/my-scraps').json['data']) == 1
 
-    fresh = submit(other, key='key2', force_refresh=True)
+    fresh = submit(other, force_refresh=True)
     run_next(worker, db)
     assert tor.seen and not status(other, fresh)['reused']
 
@@ -84,7 +84,7 @@ def test_second_user_gets_the_saved_scrape(client, worker, db, tor):
 def test_same_site_at_the_same_time_is_fetched_once(client, worker, db, tor):
     from app.models.job_model import JobModel
     submit(client(1))
-    second = submit(client(2), key='key2')
+    second = submit(client(2))
     first_job, second_job = JobModel.claim(), JobModel.claim()
     if second_job['id'] != second:
         client_of_later, later = client(1), second_job['id']
@@ -266,14 +266,40 @@ def test_parallel_workers_never_share_a_job(client, db):
 def test_limits_and_validation(client):
     me = client()
     post = lambda **body: me.post('/scrap/jobs', json=body)
-    assert post(url='http://a.test', api_key_key='nope').status_code == 403
-    assert post(url='http://a.test', api_key_key='key2').status_code == 403  # someone else's key
-    assert post(url='http://a.test', api_key_key={'a': 1}).status_code == 403
-    assert post(url='ftp://a.test', api_key_key='key1').status_code == 400
+    assert post(url='ftp://a.test').status_code == 400
+    assert post(force_refresh=True).status_code == 400
     assert me.post('/scrap/jobs', data='junk').status_code == 400
-    for i in range(Config.MAX_ACTIVE_JOBS_PER_USER):
+    for i in range(5):
         submit(me, f'http://s{i}.test/')
-    assert post(url='http://more.test', api_key_key='key1').status_code == 429
+    assert post(url='http://more.test').status_code == 429
+
+
+def test_no_api_key_is_needed(client, worker, db):
+    """Older pages still send one. It is ignored, whatever it is: the login is what counts"""
+    from app.run import app
+    db.execute("INSERT INTO api_keys VALUES (3, 1, 'expired', NOW(), NOW() - INTERVAL 1 DAY, 0)")
+    me = client()
+    for number, body in enumerate(({}, *({'api_key_key': key} for key in ('key1', 'expired', 'key2', 'nope', None, 5, {'a': 1})))):
+        db.execute('DELETE FROM scrape_jobs')
+        job = me.post('/scrap/jobs', json={'url': f'http://s{number}.test/', **body})
+        assert job.status_code == 202, body
+        db.execute('SELECT id, user_id, api_key_id FROM scrape_jobs')
+        assert db.fetchall() == [{'id': job.json['data']['job_id'], 'user_id': 1, 'api_key_id': None}]
+    assert app.test_client().post('/scrap/jobs', json={'url': 'http://a.test', 'api_key_key': 'key1'}).status_code == 401
+    run_next(worker, db)  # and the page is saved and listed without one
+    db.execute('SELECT user_id, api_key_id FROM scraping_sessions')
+    assert db.fetchall() == [{'user_id': 1, 'api_key_id': None}]
+    assert len(me.get('/scrap/my-scraps').json['data']) == 1
+
+
+def test_api_keys_cannot_be_made_or_read(client, db):
+    """They come back after the first release. Until then old rows stay and open nothing"""
+    me = client()
+    calls = [me.get('/api_keys'), me.delete('/api_keys/key1'), me.get('/api-key'), me.post('/api-key')]
+    assert [answer.status_code for answer in calls] == [404] * 4
+    assert all('key1' not in me.get(path).text for path in ('/scrap', '/dashboard', '/profile'))
+    db.execute("SELECT is_revoked FROM api_keys WHERE api_key = 'key1'")
+    assert db.fetchall() == [{'is_revoked': 0}]
 
 
 def test_jobs_are_private(client):
@@ -295,7 +321,7 @@ def test_background_loops_finish_queued_work(client, worker, tor):
 def test_accounts(client, db):
     from app.run import app
     anonymous = app.test_client()
-    assert anonymous.get('/api_keys').status_code == 401
+    assert anonymous.get('/limits').status_code == 401
     db.execute('UPDATE install_settings SET registration_open = 1')
     assert anonymous.post('/register', json={'username': 'abc'}).status_code == 400
     long = 'p' * 90
@@ -308,8 +334,6 @@ def test_accounts(client, db):
     assert app.test_client().post('/login', json={'username': 'newuser', 'password': 'password2'}).status_code == 200
     me = client()
     assert me.get('/dashboard').json['data']['user_data']['role'] == 'user'
-    assert me.delete('/api_keys/key2').status_code == 404
-    assert me.delete('/api_keys/key1').status_code == 200
 
 
 def test_gemini_key_is_never_sent_to_the_browser(client):

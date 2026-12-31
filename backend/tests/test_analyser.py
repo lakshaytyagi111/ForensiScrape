@@ -94,7 +94,9 @@ def test_emails():
                                   '<img src="data:image/png;base64,' + 'QUJD' * 2_500_000 + '">', '<img src="data:image/png;base64,QUJD">' * 270_000,
                                   'data:' * 2_000_000, 'data:a/b,' * 1_100_000, '"data:' * 1_600_000, 'd&#9;' * 2_000_000,
                                   '<i style="' + 'url(data:x/y,' * 770_000, '<i ' + 'a=data:a, ' * 1_000_000,
-                                  '<i a="' + '&lt;i a=&quot;data:a/b,c' * 400_000, 'data:image/png;base64,' + 'QUJDREVGR0hJSktMTU5PUFFS\n' * 400_000])
+                                  '<i a="' + '&lt;i a=&quot;data:a/b,c' * 400_000, 'data:image/png;base64,' + 'QUJDREVGR0hJSktMTU5PUFFS\n' * 400_000,
+                                  # Many attributes: with a file each, and with something close to one
+                                  '<i ' + 'a=data:a/b,c ' * 700_000, '<i ' + 'a=data:a/b, ' * 800_000, '<i ' + 'a="data:(b,c" ' * 700_000])
 def test_hostile_pages_are_analysed_in_time(html):
     start = time.monotonic()
     try:
