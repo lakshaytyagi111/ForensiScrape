@@ -121,7 +121,8 @@ def test_capture_time_stays_utc(client, db):
 def test_strange_times_can_be_sent():
     from app.run import app
     with app.app_context():
-        assert app.json.dumps(datetime(9999, 12, 31)) == '"9999-12-31T00:00:00.000"'  # Windows cannot convert it
+        # Windows cannot convert it and sends no offset, Linux can
+        assert app.json.dumps(datetime(9999, 12, 31)).startswith('"9999-12-31T00:00:00.000')
         assert app.json.dumps(datetime(2026, 1, 2, 3, 4, 5, 678901, timezone.utc)) == '"2026-01-02T03:04:05.678+00:00"'
 
 
