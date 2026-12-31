@@ -1,6 +1,7 @@
 """Alerts: failed scrapes of the user, and problems of the system"""
 import threading
 import time
+from types import SimpleNamespace
 
 import gevent
 import pytest
@@ -249,7 +250,8 @@ def test_polling_is_not_logged(client, db, monkeypatch):
     entries = []
     for function in app.after_request_funcs[None]:
         if isinstance(getattr(function, '__self__', None), RequestLogger):
-            monkeypatch.setattr(function.__self__._queue, 'put_nowait', entries.append)
+            monkeypatch.setattr(function.__self__, '_queue', SimpleNamespace(put_nowait=entries.append))
+            monkeypatch.setattr(function.__self__, '_thread', 'not needed')
     me = client()
     me.get('/alerts')
     assert entries == []

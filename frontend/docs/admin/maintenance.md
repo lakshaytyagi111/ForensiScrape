@@ -65,14 +65,7 @@ for it, and nothing is deleted after a certain time. Someone with access to the 
 To start again with nothing, stop the app, make a backup if you need one, and delete `.local\data`,
 `.local\db-root-password.txt` and `.env` in the `backend` folder, always all three. Then run `start.cmd` again. **This removes all accounts and saved pages.**
 
-## Run it on a server
+## With Docker
 
-The files for this are in both folders (`Dockerfile`), but this way of running it **has not been tested yet**. Check at least that:
-
-- the site is served over HTTPS and `FLASK_ENV` is `production`
-- `TRUSTED_PROXIES` is the number of web servers in front of the backend
-- the ports of the database, Tor, Ollama and the backend cannot be reached from the internet
-- you decided who may register: **anyone who can open the site can create an account**
-- your name and contact are on the policy pages, see [Settings](settings.md)
-
-Do not use `npm run dev` for a public site.
+Backup, restore, update and running it on a server are described in [Install with Docker](../getting-started/install-docker.md).
+Do not use `npm run dev` for a site that others can open.

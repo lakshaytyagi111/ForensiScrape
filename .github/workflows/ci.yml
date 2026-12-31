@@ -91,3 +91,143 @@ jobs:
       - run: pip install pip-audit==2.10.1
       # The file lists every package with its version, so nothing has to be installed
       - run: pip-audit -r backend/requirements.txt --no-deps --disable-pip
+
+  docker:
+    name: Installation with Docker
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash -euo pipefail {0}
+    env:
+      CHECK: python3 deploy/check_stack.py
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: All compose files are valid
+        run: |
+          docker version && docker compose version
+          docker compose --profile '*' config --quiet
+          for file in deploy/compose.*.yml; do
+            SITE_ADDRESS=https://localhost docker compose -f compose.yml -f "$file" --profile '*' config --quiet
+          done
+
+      - name: Build, with files beside the code that must not get in
+        run: |
+          mkdir -p backend/.local
+          for file in backend/.env backend/.local/x backend/app/.env frontend/.env; do echo DECOY=1 > "$file"; done
+          docker compose build
+          rm -r backend/.env backend/.local backend/app/.env frontend/.env
+          for image in backend frontend; do
+            docker run --rm --network none --user 0 --entrypoint sh "forensiscrape-$image" -c '
+              cd /usr/share/licenses/forensiscrape && test -s LICENSE && test -s NOTICE && test -s THIRD_PARTY_NOTICES || exit 1
+              test -z "$(grep -rl DECOY= /app /usr/share/nginx /etc/nginx 2>/dev/null)"'
+          done
+
+      - name: Settings of Tor and of the model forwarder, without a network
+        run: |
+          docker run --rm --network none forensiscrape-tor tor -f /etc/tor/torrc --verify-config
+          docker run --rm --network none --add-host host.docker.internal:127.0.0.1 \
+            -v "$PWD/deploy/host-model.conf:/etc/nginx/conf.d/default.conf:ro" \
+            "$(sed -n 's/^    image: //p' deploy/compose.host-model.yml)" nginx -t
+
+      - name: First start, without Tor
+        run: |
+          docker compose up -d frontend
+          for _ in $(seq 60); do
+            docker compose exec -T backend python -m app.make_admin tester > "$RUNNER_TEMP/link" && break
+            sleep 2
+          done
+          openssl rand -hex 16 > "$RUNNER_TEMP/password"
+          cat "$RUNNER_TEMP/link" "$RUNNER_TEMP/password" | $CHECK http://localhost:8080 tester
+          test -z "$(docker compose ps -aq tor)"
+
+      - name: Not root, and the image cannot be changed
+        run: |
+          test "$(docker compose exec -T backend id -u)" = 10001
+          test "$(docker compose exec -T frontend id -u)" != 0
+          if docker compose exec -T backend touch /app/x; then exit 1; fi
+
+      - name: Passwords are made once and shown nowhere
+        run: |
+          all() {
+            docker run --rm --network none --user 0 -v forensiscrape_secrets:/a:ro -v forensiscrape_db_secrets:/b:ro \
+              forensiscrape-backend sh -c 'cat /a/* /b/* | sha256sum'
+          }
+          before=$(all)
+          docker compose run --rm init
+          docker compose run --rm init
+          test "$(all)" = "$before"
+          docker run --rm --network none --user 0 -v forensiscrape_secrets:/a:ro -v forensiscrape_db_secrets:/b:ro \
+            forensiscrape-backend sh -c 'for f in /a/* /b/*; do cat "$f"; echo; done' > "$RUNNER_TEMP/secrets"
+          test "$(grep -c . "$RUNNER_TEMP/secrets")" = 6
+          { docker compose logs; docker inspect $(docker compose ps -aq); docker history --no-trunc forensiscrape-backend; } > "$RUNNER_TEMP/visible" 2>&1
+          if grep -F -f "$RUNNER_TEMP/secrets" "$RUNNER_TEMP/visible" > /dev/null; then echo 'A secret is visible'; exit 1; fi
+          if docker compose exec -T backend sh -c 'ls /run/db_secrets || cat /run/secrets/db_root_password'; then exit 1; fi
+
+      - name: No way to the internet except Tor
+        run: |
+          # GitHub itself, which this computer talks to anyway. The first call shows that the test can succeed
+          address=$(getent ahostsv4 github.com | awk 'NR == 1 {print $1}')
+          connect="import socket, sys; socket.create_connection((sys.argv[1], 443), timeout=8)"
+          docker run --rm forensiscrape-backend python -c "$connect" "$address"
+          for service in backend db frontend; do
+            for target in "$address" github.com; do
+              if docker run --rm --network "container:$(docker compose ps -q $service)" forensiscrape-backend \
+                  python -c "$connect" "$target" 2> "$RUNNER_TEMP/error"; then
+                echo "$service reached $target"; exit 1
+              fi
+              echo "$service to $target: $(tail -n 1 "$RUNNER_TEMP/error")"
+            done
+          done
+
+      - name: Restarts keep everything, also with a new address of the backend
+        run: |
+          docker compose restart backend
+          $CHECK http://localhost:8080 tester < "$RUNNER_TEMP/password"
+          docker compose up -d --force-recreate --no-deps backend
+          $CHECK http://localhost:8080 tester < "$RUNNER_TEMP/password"
+          docker compose down
+          docker compose up -d frontend
+          $CHECK http://localhost:8080 tester < "$RUNNER_TEMP/password"
+
+      - name: Backup while running, and restore into an empty installation
+        run: |
+          docker compose run --rm backup
+          name=$(ls backups)
+          test "$(stat -c '%U %a' "backups/$name" "backups/$name/secrets.tar" | xargs)" = "$USER 700 $USER 600"
+          test -z "$(git status --porcelain backups)"
+          docker compose down -v
+          docker compose up -d frontend
+          if docker compose run --rm restore "$name"; then echo 'Restored under a running app'; exit 1; fi
+          docker compose stop frontend backend
+          docker compose run --rm restore "$name"
+          docker compose up -d frontend
+          $CHECK http://localhost:8080 tester < "$RUNNER_TEMP/password"
+
+      - name: Lost passwords are not replaced, but can be restored
+        run: |
+          docker compose run --rm backup
+          name=$(ls backups | tail -n 1)
+          docker compose down
+          docker volume rm forensiscrape_secrets
+          if docker compose up -d frontend; then exit 1; fi
+          docker compose logs init | grep 'passwords or keys are missing'
+          docker compose run --rm --no-deps restore --secrets "$name"
+          docker compose up -d frontend
+          $CHECK http://localhost:8080 tester < "$RUNNER_TEMP/password"
+
+      - name: As a server, with HTTPS
+        run: |
+          printf '%s\n' COMPOSE_FILE=compose.yml:deploy/compose.server.yml SITE_ADDRESS=https://localhost 'CADDY_TLS=tls internal' > .env
+          docker compose up -d frontend caddy
+          $CHECK https://localhost tester --insecure < "$RUNNER_TEMP/password"
+          if curl -s -o /dev/null http://localhost:8080; then echo 'There is a way around Caddy'; exit 1; fi
+
+      - name: What happened
+        if: failure()
+        run: |
+          docker compose ps -a
+          docker compose logs --tail 100

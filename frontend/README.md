@@ -17,7 +17,7 @@ npm test                         # unit tests
 
 ## Production
 
-`Dockerfile` builds the app and serves it with nginx. Set `BACKEND_URL` (default `http://backend:5000`).
+`Dockerfile` builds the app and serves it with nginx, as part of [`compose.yml`](../compose.yml) in the top folder.
 `Dockerfile.dev` runs the Vite dev server: never expose it to the internet.
 
 ## Where things are

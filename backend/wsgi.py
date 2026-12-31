@@ -9,6 +9,7 @@ monkey.patch_all()  # must run before anything imports socket or threading
 
 import os
 import signal
+import sys
 
 import gevent
 
@@ -21,7 +22,7 @@ from app.services.scrape_worker import scrape_worker
 if __name__ == '__main__':
     # The first process of a container gets no default action for these
     for name in (signal.SIGTERM, signal.SIGINT):
-        gevent.signal_handler(name, socketio.stop)
+        gevent.signal_handler(name, sys.exit, 0)
     scrape_worker.start()
     crawler.start()
     orchestrator.start()

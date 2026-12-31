@@ -52,6 +52,7 @@ def verdict(category='forum', source='link', quote='Night Owl forum', priority='
 
 @pytest.mark.parametrize('url, allowed', [
     ('http://127.0.0.1:11434', True), ('http://localhost:11434', True), ('http://192.168.1.5:11434', True),
+    ('http://ollama:11434', True), ('http://ollama.evil.com', False), ('http://ollama.:11434', False),
     ('https://ollama.com', False), ('http://8.8.8.8', False), ('http://localhost.evil.com', False), ('', False)])
 def test_only_local_model_servers(url, allowed):
     assert model._is_local(url) is allowed

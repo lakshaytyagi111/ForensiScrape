@@ -5,7 +5,8 @@ finds contacts and wallets in it, and helps you see which sites belong together.
 
 ## Your first hour
 
-1. [Install it on Windows](getting-started/install-windows.md), or [on Linux or by hand](getting-started/install-other.md).
+1. [Install it on Windows](getting-started/install-windows.md), [with Docker](getting-started/install-docker.md) on Linux, macOS or a server, or
+   [by hand](getting-started/install-other.md).
 2. [Set it up](getting-started/first-run.md): administrator, abuse list, and your first saved page.
 3. [Ask the investigator](using/chat.md) about what you saved.
 

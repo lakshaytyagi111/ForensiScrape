@@ -28,14 +28,15 @@ People who are allowed to look into such sites as part of their work: security t
 - Saved pages, chats and cases are stored unencrypted, and nothing is deleted after a certain time
 - Accounts can be deactivated but not deleted yet, and there are no limits per user
 - Running it on a server is untested. Do not put it on the internet yet
-- It has run on Windows. Linux is less tested, and the Docker images were never run
+- It has run on Windows. Linux is less tested, and the installation with Docker is new: nobody has used it with real data yet
 
 Known problems are listed in [backend/docs/TECHNICAL_DEBT.md](backend/docs/TECHNICAL_DEBT.md).
 
 ## Install
 
 - [On Windows](frontend/docs/getting-started/install-windows.md)
-- [On Linux or by hand](frontend/docs/getting-started/install-other.md)
+- [With Docker](frontend/docs/getting-started/install-docker.md), on Linux, macOS or a server
+- [By hand](frontend/docs/getting-started/install-other.md)
 
 Then follow [First steps after installing](frontend/docs/getting-started/first-run.md). All guides are in
 [frontend/docs](frontend/docs/README.md); the app shows them too.

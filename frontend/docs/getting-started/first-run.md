@@ -1,30 +1,33 @@
 # First steps after installing
 
-## 1. Get your setup link
+## 1. Open your setup link
 
-The first administrator can only be made on the server itself, so no stranger can be faster than you. In the backend folder, while
-the app is running:
+The first administrator can only be made on the server itself, so no stranger can be faster than you.
 
-```powershell
-.venv\Scripts\python -m app.make_admin --if-empty
+**On Windows**, `start.cmd` does it: it shows a setup link for the account `admin` in its window and opens it in your browser.
+
+**On Linux or by hand**, run this in the backend folder while the app is running, and open the address after `SETUP_LINK=`:
+
+```bash
+.venv/bin/python -m app.make_admin --if-empty
 ```
 
-On Linux it is `.venv/bin/python -m app.make_admin --if-empty`. It makes the account `admin` and prints a line such as
-`SETUP_LINK=http://localhost:5173/setup#...`. For another name, use `app.make_admin YOUR_USERNAME` instead.
-
-The link works once, for 72 hours. Whoever has it can become administrator, so do not save or send it. If you lost it, run
-the command again. If nothing is printed, somebody can log in already.
+The link works once, for 72 hours. Whoever has it can become administrator, so do not save or send it. If you lost it, start the
+app again or repeat the command. If no link appears, somebody can log in already.
 
 ## 2. Choose your password
 
-Open the part after `SETUP_LINK=` in your browser, choose a password of at least 8 characters, and log in as `admin`.
+Choose a password of at least 8 characters, and log in as `admin`.
 **Crawler**, **Agents** and **Administration** are in the menu. In a narrow window, the button at the top left opens the menu.
 
-Keep the password safe. If you forget it, another administrator can make you a new link, or you make one on the server:
+Keep the password safe. If you forget it, another administrator can make you a new link, or you make one on the server, in the
+backend folder:
 
 ```powershell
 .venv\Scripts\python -m app.make_admin --link admin
 ```
+
+On Linux it is `.venv/bin/python -m app.make_admin --link admin`.
 
 ## 3. Load the abuse list
 
@@ -47,7 +50,7 @@ Onion sites often take 5 to 30 seconds. The result is also kept under **My Scrap
 
 ## 6. Optional: switch on the chat
 
-Install Ollama and the model first ([step 5 of the installation](install-windows.md)). Then open **Agents**, check that a model is
+Install Ollama and the model first ([step 4 of the installation](install-windows.md)). Then open **Agents**, check that a model is
 selected, and press **Start**. Now open **Investigation chat** and ask: *What have I saved so far?*
 
 ## Add other people

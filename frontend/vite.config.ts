@@ -2,7 +2,7 @@ import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import path from 'path'
 
-const backend = `http://${process.env.DEV_BACKEND_HOST || 'localhost'}:5000`
+const backend = `http://${process.env.DEV_BACKEND_HOST || 'localhost'}:${process.env.DEV_BACKEND_PORT || 5000}`
 
 // 1: reachable from this computer only
 const local = process.env.DEV_LOCAL === '1'

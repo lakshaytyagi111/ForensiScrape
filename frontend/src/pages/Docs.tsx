@@ -6,7 +6,7 @@ import ErrorPage from './ErrorPage'
 // The texts are docs/**/*.md, so they can also be read on GitHub before the app is installed
 const FILES = import.meta.glob('../../docs/**/*.md', { query: '?raw', import: 'default', eager: true }) as Record<string, string>
 const GROUPS: [string, string[]][] = [
-  ['Getting started', ['README', 'getting-started/install-windows', 'getting-started/install-other', 'getting-started/first-run']],
+  ['Getting started', ['README', 'getting-started/install-windows', 'getting-started/install-docker', 'getting-started/install-other', 'getting-started/first-run']],
   ['Using it', ['using/scraping', 'using/results', 'using/chat', 'using/cases']],
   ['For administrators', ['admin/users', 'admin/crawler', 'admin/agents', 'admin/settings', 'admin/maintenance']],
   ['Help', ['help/troubleshooting', 'help/safety']],

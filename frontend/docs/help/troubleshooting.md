@@ -1,16 +1,19 @@
 # Problems and solutions
 
-On Windows the log files are in `.local\logs`. The file that ends in `.err.log` usually names the cause.
+On Windows the log files are in `backend\.local\logs`. The file that ends in `.err.log` usually names the cause.
 
 ## Installing and starting
 
 | Message or problem | What to do |
 |---|---|
-| `Missing: …` | This file is not there. For `.env` or `.venv`, run `setup-local.ps1`. For `tor.exe`, see [step 4](../getting-started/install-windows.md) |
-| `Port … is already in use` | The app is probably running in another window. Otherwise another program uses this port |
-| `MariaDB is missing` | The ZIP was unpacked one folder too deep. The file must be `.local\mariadb\bin\mariadbd.exe` |
-| `Python 3.13 or 3.11 is missing` | Install one of them. It can stay next to a newer Python |
-| `Creating the database failed` | A half-made `.local\data` may be left. If you never used the app, delete that folder, then run the setup again |
+| `Port …, needed for …, is used by …` | Close the program that is named, or [choose another port](../getting-started/install-windows.md) |
+| `ForensiScrape is already running in another window` | Use that window, or run `stop.cmd` |
+| `Python 3.13 is missing` or `Node.js … is missing` | Answer `y` to install it, or install it yourself and start again. Python can stay next to a newer version |
+| `Downloading … failed` | Check the internet connection and start again. You can also [download the file yourself](../getting-started/install-windows.md) |
+| `… is not the expected file` | The download is damaged or was changed, so it was not used. Do what the message says |
+| `Creating the database failed` | Look at the messages above it and start again. Nothing half-made is kept |
+| `There is a database in … but no .env` or `There is a .env, but no database` | They belong together. Put back the missing one from your [backup](../admin/maintenance.md) |
+| The app still runs after its window was closed | Run `stop.cmd` |
 | `Tor: False` for more than a minute | Your network may block Tor. Test with Tor Browser |
 | *ForensiScrape is being updated* | The database is changed to a new version. The page continues by itself. If it says that this failed, look at `backend.err.log` |
 | *Cannot reach the server* | The backend is still starting or has stopped. Look at its window and `backend.err.log` |

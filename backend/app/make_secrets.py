@@ -60,14 +60,15 @@ def make(app=Path('/secrets'), database=Path('/db_secrets'), data=Path('/db_data
     if missing and has_database:
         raise SecretsLost(LOST.format(', '.join(f'{path.parent.name}/{path.name}' for path in missing)))
 
-    made = [name for name in FOR_APP if _write_once(app / name, secrets.token_hex(32), APP_USER)]
-    # The one that was saved, in case somebody else was faster
-    password = (app / 'db_password').read_text()
-    for name, value in (('db_password', password), ('db_root_password', secrets.token_hex(32))):
+    new = {name: secrets.token_hex(32) for name in FOR_APP}
+    copy = database / 'db_password'
+    if copy.exists():
+        new['db_password'] = copy.read_text()  # left from a database that was removed
+    made = [name for name in FOR_APP if _write_once(app / name, new[name], APP_USER)]
+    # Read again: if two run at the same time, the first one decides
+    for name, value in (('db_password', (app / 'db_password').read_text()), ('db_root_password', secrets.token_hex(32))):
         if _write_once(database / name, value, 0):
             made.append(f'{name} (database)')
-    if (database / 'db_password').read_text() != password:
-        raise SecretsLost('The two copies of db_password differ. Restore both from a backup')
     _protect(app, APP_USER, 0o500)
     _protect(database, 0, 0o500)
     return made

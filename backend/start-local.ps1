@@ -14,11 +14,44 @@ param(
 )
 . "$PSScriptRoot\local-common.ps1"
 $running = @{}
+$linkPage = "$local\open-setup.html"  # exists only for a moment, see Open-Page
 
-function Invoke-WhenReady {
-    # Runs once, when the backend answers for the first time.
-    # The first admin account belongs here, before the browser opens: & $python -m app.make_admin --if-empty
-    if ($OpenBrowser) { Start-Process "http://localhost:$FrontendPort" }
+function Request-SetupLink {
+    # A link only while nobody can log in yet. It is a password: keep it out of logs, files that stay and command lines
+    $ErrorActionPreference = 'Continue'  # in this function: a message on the error stream is no failure
+    Push-Location $PSScriptRoot
+    try { $output = & $python -m app.make_admin --if-empty 2>&1 } finally { Pop-Location }
+    @{
+        Code = $LASTEXITCODE
+        Link = "$($output | Where-Object { $_ -is [string] -and $_ -like 'SETUP_LINK=*' } | Select-Object -First 1)" -replace '^SETUP_LINK='
+        Problem = "$($output | Where-Object { $_ -isnot [string] } | Select-Object -Last 1)"
+    }
+}
+
+function Open-Page($link) {
+    if (-not $OpenBrowser) { return }
+    if (-not $link) { Start-Process "http://localhost:$FrontendPort"; return }
+    # A browser can keep the address it was started with in its command line. This short-lived page leads to the link instead
+    [IO.File]::WriteAllText($linkPage, "<!doctype html><meta name=`"referrer`" content=`"no-referrer`"><meta http-equiv=`"refresh`" content=`"0;url=$link`">")
+    Start-Process $linkPage
+}
+
+function Invoke-WhenReady($lastTry) {
+    # Called when the backend answers, until it returns true. Nothing here may stop the app
+    try {
+        $setup = Request-SetupLink
+        if ($setup.Code -eq 3 -and -not $lastTry) { return $false }
+        if ($setup.Code -ne 0) {
+            Write-Host "`nCould not check for the first administrator: $($setup.Problem)" -ForegroundColor Yellow
+            Write-Host "If nobody can log in yet, run this in $PSScriptRoot`:`n    .venv\Scripts\python -m app.make_admin --if-empty`n"
+        } elseif ($setup.Link) {
+            Write-Host "`nCreate the first administrator: open this link and choose a password." -ForegroundColor Green
+            Write-Host "`n    $($setup.Link)`n"
+            Write-Host "It works once, within 72 hours. Whoever has it can take over this installation, so do not share it.`n"
+        }
+        Open-Page $setup.Link
+    } catch { Write-Host "Could not open the first page: $($_.Exception.Message)" -ForegroundColor Yellow }
+    $true
 }
 
 function Start-Part($name, $exe, $arguments, $folder) {
@@ -39,11 +72,11 @@ function Start-Tor {
 }
 
 function Watch-Parts {
-    $before, $wasReady = '', $false
+    $before, $opened, $firstReady, $nextTry = '', $null, $null, (Get-Date)
     $torWait, $torStarted, $torNext = 5, (Get-Date), $null
     while (-not (Test-Path $stopFile)) {
         foreach ($name in 'database', 'backend', 'frontend') {
-            if ($running[$name].HasExited) { throw "The $name stopped unexpectedly. See $local\logs\$name.err.log" }
+            if ($running[$name].HasExited) { throw "The $name stopped unexpectedly (code $($running[$name].ExitCode)). See $local\logs\$name.err.log" }
         }
         # Jobs wait while Tor is away, so a crash of Tor is no reason to stop
         if ($running.tor.HasExited) {
@@ -59,7 +92,12 @@ function Watch-Parts {
         $ready = try { Invoke-RestMethod "http://127.0.0.1:$BackendPort/health/ready" -TimeoutSec 5 } catch { }
         $now = if ($ready) { "database: $($ready.database), Tor: $($ready.tor)" } else { 'waiting for the backend and database' }
         if ($now -ne $before) { Write-Host "$(Get-Date -Format HH:mm:ss)  $now"; $before = $now }
-        if ($ready -and -not $wasReady) { $wasReady = $true; Invoke-WhenReady }
+        if ($ready -and -not $opened -and (Get-Date) -ge $nextTry) {
+            if (-not $firstReady) { $firstReady = Get-Date }
+            if (Invoke-WhenReady ((Get-Date) - $firstReady -gt [timespan]::FromMinutes(2))) { $opened = Get-Date }
+            $nextTry = (Get-Date).AddSeconds(3)
+        }
+        if ($opened -and (Get-Date) - $opened -gt [timespan]::FromSeconds(30)) { Remove-Item $linkPage -ErrorAction SilentlyContinue }
         Start-Sleep 2
     }
     Write-Host 'Asked to stop'
@@ -75,7 +113,7 @@ function Stop-Running {
         Write-Host 'Stopped'
     } elseif (Get-Parts) { Stop-Parts; Write-Host 'Stopped' }
     else { Write-Host 'Nothing started from this folder is running' }
-    Remove-Item $stopFile -ErrorAction SilentlyContinue
+    Remove-Item $stopFile, $linkPage -ErrorAction SilentlyContinue
     $lock.Close()
 }
 
@@ -103,11 +141,8 @@ try {
     $BackendPort = Get-Setting 'BACKEND_PORT' $BackendPort 5000
     $FrontendPort = Get-Setting 'FRONTEND_PORT' $FrontendPort 5173
     $Tor = Find-Tor $Tor
-    if ($BackendPort -ne 5000 -and -not ((Select-String "$PSScriptRoot\app\run.py" -Pattern 'BACKEND_PORT' -Quiet) -and (Select-String "$Frontend\vite.config.ts" -Pattern 'DEV_BACKEND_PORT' -Quiet))) {
-        throw 'This version of the app only works with the backend on port 5000. Set BACKEND_PORT=5000 in .env'
-    }
 
-    Remove-Item $stopFile -ErrorAction SilentlyContinue
+    Remove-Item $stopFile, $linkPage -ErrorAction SilentlyContinue
     New-Item -ItemType Directory -Force "$local\logs", "$local\tor" | Out-Null
     Stop-Parts  # left behind by a window that was closed
     Assert-FreePort $DatabasePort 'the database' 'DB_PORT in backend\.env'
@@ -126,7 +161,10 @@ try {
         Start-Part 'frontend' (Get-Command node.exe).Source "node_modules/vite/bin/vite.js --port $FrontendPort" $Frontend
         Write-Host "`nOpen http://localhost:$FrontendPort   (logs: $local\logs)`nPress Ctrl+C to stop. If you close this window instead, run stop.cmd.`n"
         Watch-Parts
-    } finally { Stop-Parts }
+    } finally {
+        Remove-Item $linkPage -ErrorAction SilentlyContinue
+        Stop-Parts
+    }
 } catch {
     Show-Failure $_
     exit 1

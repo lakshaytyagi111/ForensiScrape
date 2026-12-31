@@ -35,7 +35,7 @@ def old(database, monkeypatch, tmp_path):
 
 
 def fill(cursor):
-    cursor.execute("INSERT INTO users (id, username, email, password_hash, role_id, created_at) VALUES (1, 'a', 'a@x.io', 'x', 1, NOW())")
+    cursor.execute("INSERT INTO users (id, username, email, password_hash, role_id, created_at) VALUES (50, 'a', 'a@x.io', 'x', 1, NOW())")
     cursor.execute("""INSERT INTO scrape_jobs (id, user_id, api_key_id, url, url_hash, status, message, run_after, created_at, updated_at)
                       VALUES ('f', 1, 1, 'u', 'h', 'failed', 'old', NOW(), NOW(), NOW()), ('q', 1, 1, 'u', 'i', 'queued', NULL, NOW(), NOW(), NOW())""")
     cursor.execute("""INSERT INTO page_captures (session_id, host, fetched_at, body_sha256, body_bytes, charset, is_exact, response_headers, extractor_version)
@@ -60,15 +60,11 @@ def test_a_database_with_data(old, with_009):
     # Applied again after a crash before the note that they are done
     old.execute('DELETE FROM schema_migrations WHERE name IN %s', (NEW,))
     old.execute("UPDATE scrape_jobs SET failure_seen = 0 WHERE id = 'f'")
-    assert migrate_again(old, with_009) == NEW
+    assert old.apply(lambda name: name < '012' and (with_009 or not name.startswith('009'))) == NEW
     old.execute("SELECT failure_seen FROM scrape_jobs WHERE id = 'f'")
     assert old.fetchone()['failure_seen'] == 0
     if not with_009:  # it may still arrive later
         assert old.apply(lambda name: name < '012') == ['009_accounts.sql']
-
-
-def migrate_again(old, with_009):
-    return old.apply(lambda name: name < '012' and (with_009 or not name.startswith('009')))
 
 
 @pytest.mark.parametrize('with_009', [True, False])

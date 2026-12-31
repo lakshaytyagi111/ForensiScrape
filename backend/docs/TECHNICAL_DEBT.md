@@ -7,10 +7,13 @@ Severity: HIGH = fix before real use, MEDIUM = plan it, LOW = when nearby.
 - Impact: if an old database turns up, its types and indexes may differ, and `000_base.sql` will not change it.
 - Solution: if it is found, compare `mysqldump --no-data` with `000_base.sql` and write a migration for the differences.
 
-### D2. Installing on a server is manual and untested (MEDIUM, OPEN)
-- Impact: the Docker images have never been run, and every operator has to find out the update steps alone. The project itself has no
-  server and CI deploys nothing.
-- Solution: tested deployment files that check `/health/ready` after an update.
+### D2. The installation with Docker is new (MEDIUM, PARTLY DONE)
+- State: `compose.yml`, `deploy/`, a guide, and a CI job that starts it, tests its borders, and restores a backup. The job has not run yet.
+- Not tried by anybody: real Tor in the container, a public server with a certificate from Let's Encrypt, macOS, Docker Desktop, SELinux,
+  rootless Docker, a graphics card, a large database.
+- Known limits: IPv6 visitors are not served (Docker can hide their addresses). Containers can reach programs of the host that listen on all
+  addresses. The images are built on each computer; nobody publishes them. Package versions of Debian inside the Tor image are not fixed,
+  so that a new build gets security updates.
 
 ### D3. API keys are stored and shown in plain text (HIGH, OPEN)
 - Impact: a database leak exposes every key. The UI lists full keys, and `DELETE /api_keys/<key>` puts one in the URL.
@@ -59,6 +62,15 @@ Severity: HIGH = fix before real use, MEDIUM = plan it, LOW = when nearby.
 - Impact: `/logout` only removes the cookie from this browser. A copy of it works until the password is changed or an administrator
   ends the sessions. The cookie is `HttpOnly`, so a script cannot read it.
 - Solution: "log out everywhere" for users, which raises `session_version`.
+
+### D14. A picture sent as a web page is saved (MEDIUM, OPEN)
+- Impact: `fetch_data` believes the `Content-Type`. A site that sends the bytes of an image as `text/html`, or without a type, gets them
+  saved as the "HTML" of the page. Files inside a page are removed since migration 011, the page itself is not checked.
+- Solution: refuse a body that starts like a known file type, or has NUL bytes without being UTF-16.
+
+### D15. Pages saved before migration 011 can hold embedded pictures (MEDIUM, OPEN)
+- Impact: they stay in `scraping_sessions.soup_data`. Rewriting them would end the match with the received hash.
+- Solution: the owner decides. `remove_embedded()` could run once over the old pages and set `is_exact`, `removed_data` and `saved_sha256`.
 
 ## Resolved
 

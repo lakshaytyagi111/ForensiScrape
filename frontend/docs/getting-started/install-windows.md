@@ -25,8 +25,11 @@ Double-click **`start.cmd`** in the project folder. Windows may warn about a fil
 The first start takes several minutes: it downloads the programs and packages, creates an empty database, and writes random
 passwords to `backend\.env`. Later starts take seconds.
 
-Wait for `database: True`. Your browser then opens [http://localhost:5173](http://localhost:5173). Scrapes also need `Tor: True`,
-which can take a minute longer.
+Wait for `database: True`. The first time, your browser then opens a page where you choose the password of the first administrator,
+`admin`. The window shows the same link. It works once, within 72 hours. Do not share it: whoever opens it first controls the installation.
+If you do not use it, the next start shows a new one.
+
+After that, `start.cmd` opens [http://localhost:5173](http://localhost:5173). Scrapes also need `Tor: True`, which can take a minute longer.
 
 If something fails, the window says why. Solve it and double-click `start.cmd` again: finished steps are not repeated, and an existing
 database or `.env` is never replaced.
@@ -57,10 +60,10 @@ still need internet.
 **Another program uses a port.** Before the first start, choose other ports in PowerShell. They are kept in `backend\.env`:
 
 ```powershell
-.\start.cmd -DatabasePort 3407 -TorPort 9350 -FrontendPort 5273
+.\start.cmd -DatabasePort 3407 -TorPort 9350 -BackendPort 5300 -FrontendPort 5273
 ```
 
-After the first start, change `DB_PORT`, `TOR_SOCKS_PORT` or `FRONTEND_PORT` in `backend\.env` instead. For `FRONTEND_PORT`, also
+After the first start, change `DB_PORT`, `TOR_SOCKS_PORT`, `BACKEND_PORT` or `FRONTEND_PORT` in `backend\.env` instead. For `FRONTEND_PORT`, also
 change the port in `ALLOWED_ORIGINS`.
 
 **You want to use another Tor program**, such as the one of Tor Browser:

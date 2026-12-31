@@ -15,6 +15,8 @@ not fit your installation: they are in the folder `legal` of the frontend.
 
 ## In the file .env
 
+With Docker, see [Install with Docker](../getting-started/install-docker.md): it uses another `.env`, in the top folder, and sets most of this itself.
+
 All other settings are in the file `.env` in the backend folder. The Windows setup creates it; otherwise copy `.env.example`. Restart the app after a change.
 
 **Never share this file or add it to Git.** It holds the passwords of your installation.
@@ -33,7 +35,8 @@ All other settings are in the file `.env` in the backend folder. The Windows set
 | Name | Default | Meaning |
 |---|---|---|
 | `FLASK_ENV` | `development` | `production` on a server with HTTPS. Login then works over HTTPS only |
-| `ALLOWED_ORIGINS` | `http://localhost:5173` | Web addresses of your frontend, separated by commas |
+| `SITE_ADDRESS` | none | Where users open the app, for example `https://forensics.example.org`. `http://` is accepted for `localhost` only |
+| `ALLOWED_ORIGINS` | `SITE_ADDRESS`, else `http://localhost:5173` | Only if there is more than one address: all of them, separated by commas |
 | `TRUSTED_PROXIES` | 1 | Number of web servers in front of the backend. 0 on your own computer |
 | `OLLAMA_URL` | `http://127.0.0.1:11434` | Where Ollama runs. Only local and private addresses are accepted |
 | `TOR_SOCKS_HOST`, `TOR_SOCKS_PORT` | `127.0.0.1`, 9050 | Where Tor listens |

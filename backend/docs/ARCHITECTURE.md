@@ -6,7 +6,7 @@ Describes the code as it is. Last checked against it: 2026-12-31.
 flowchart LR
   B[Browser] --> N[nginx: static frontend]
   N -->|/api, /socket.io| F[Flask: routes]
-  subgraph P[one gunicorn process, gevent]
+  subgraph P[one process: wsgi.py, gevent]
     F
     W[Scrape workers x3]
     M[Maintenance loop]
@@ -39,6 +39,19 @@ flowchart LR
 | Site error, timeout | Retried on a new circuit with growing delay; 4xx, files and oversized pages are not retried |
 | Database down | Requests get 503; nobody is logged out and no failed login is counted. Workers retry the save 5 times, then leave the job to its lease |
 | Browser offline or reloaded | The job continues; the page finds it again through `sessionStorage` |
+
+## Alerts
+
+`GET /alerts` answers what a logged-in user should know now. Nothing is pushed or stored twice:
+
+- **Failed scrapes** are rows of `scrape_jobs` with `failure_seen = 0`, only ever read and marked with the user's own id. Starting a
+  scrape of the same address again marks the older failure as seen, so there is at most one per address. Failures from before
+  migration 010 stay quiet.
+- **`tor_down`** (everybody) appears when `down_since` is more than 30 seconds ago. A site that does not answer never causes it.
+- **`crawler_paused`** (number of sites paused after failures) and **`agents`** (no model) are for administrators.
+
+The page asks every few seconds, so `GET /alerts` is left out of the request log. `JobModel.create()` locks the user's row, so
+simultaneous requests cannot pass the limit of active scrapes together.
 
 ## Crawler
 
@@ -109,6 +122,20 @@ Python cannot serve anybody during a single regex call, and a thread that runs t
   2,000 of the description. If there are more wallets, the rarest kinds are kept first and the server log says so.
 - For agents, 30 characters per token shown are searched for orders to an AI, ten times what can be shown. The sentence at the cut is
   dropped, because half an order would not be recognised. An order further down gives no warning, but the model never sees it.
+
+## Embedded files
+
+Images are never downloaded, but a `data:` address brings one inside the HTML. `embedded.py` replaces each with
+`data:removed;sha256=<of the replaced text>;bytes=<length>` before anything is saved (no hash after the first 10,000 of a page):
+
+- Attributes are read as a browser reads them: entities, letter case, control characters, blanks, documents inside `srcdoc`, page
+  refresh, `srcset`. Then the whole text is searched, which covers styles, scripts, comments and broken markup.
+- The same goes for title, description, link texts, picture descriptions, response headers and robots.txt. A link or picture whose
+  address holds a file is left out of the lists.
+- It runs last. Hashes, signatures and extracted values describe what was received, so `fingerprint.VERSION` is unchanged. One
+  exception: a tiny icon of up to 190 characters used to be stored as an `asset` path, and no longer is.
+- Not recognised: a file that a script puts together from pieces, or base64 text without a `data:` address. Drawings written as SVG
+  elements stay. Pages saved before migration 011 are not rewritten.
 
 ## Finding a site again
 
@@ -253,6 +280,9 @@ checked, redirects included, and such sites are not even written to the crawler'
 nobody learns what we look at. An administrator loads the list on the Crawler page; until then nothing is blocked. A download
 of less than half the old size is refused.
 
+`linking` calls a shared wallet, e-mail or PGP key strong only if no other account on the two forums posted it, however few posts that
+account has. Others are listed apart (`common_identifiers`). It sees at most the 100 newest saved pages of each forum.
+
 `linking` reads saved pages. Live lookup of accounts, and activity by time of day, are not built.
 
 ## Accounts and settings
@@ -278,7 +308,9 @@ Times leave the API as Unix seconds or as ISO 8601: `fetched_at` in UTC with `Z`
 offset. The database and the app must therefore use the same time zone.
 
 `page_captures` has the UTC fetch time, SHA-256 of the exact bytes received, charset, and response headers (cookie
-values removed). If `is_exact` is 1, the saved HTML (`scraping_sessions.soup_data`: base64 of gzip of UTF-8) encoded
+values and embedded files removed). `removed_data` counts the embedded files replaced in the HTML, and `is_exact` is then 0: the saved
+text cannot give the received hash again. `saved_sha256` is the hash of the saved text in UTF-8, so that later changes are noticed
+anyway; it is NULL for pages from before migration 011. Case reports say which of the two was checked. If `is_exact` is 1, the saved HTML (`scraping_sessions.soup_data`: base64 of gzip of UTF-8) encoded
 with `charset` gives that hash again. Extracted values are observations; `relation` is an inference and is
 calculated on request, never stored.
 
@@ -290,6 +322,8 @@ calculated on request, never stored.
   `scraping_sessions` and its `scraped_*` tables. Rebuilt from the queries in the code, because the original definition
   was lost. Existing tables are left as they are.
 - `001_scrape_jobs.sql`: the queue.
+- `011_saved_copy.sql`: `page_captures.removed_data` and `saved_sha256`.
+- `010_job_alerts.sql`: `scrape_jobs.failure_seen`.
 - `009_accounts.sql`: `install_settings`, `setup_links`, `users.session_version`, `crawl_log.actor` and `area`, the user `(deleted)`.
 - `008_investigation.sql`: `cases`, `case_items`, `watches`, `alerts`, `blocked_hosts`, and markers for work done on a page.
 - `007_chats.sql`: `chats`, `agent_runs.chat_id`.
@@ -317,6 +351,34 @@ column sizes from `information_schema` and shortens text to fit.
 - API keys alone give no access. Wrong setup links count as failed logins; at most 10 new accounts per address and hour.
 - Client address: `ProxyFix` with `TRUSTED_PROXIES`. It must equal the number of proxies in front of the app: too low and
   all users share one address (and its login limit), too high and clients can fake theirs.
+
+## Installation with Docker
+
+`compose.yml` starts everything on one computer; `deploy/compose.server.yml` adds Caddy for HTTPS.
+
+```mermaid
+flowchart LR
+  V[Visitor] --> C[caddy, server only] --> N[frontend: nginx] --> B[backend]
+  subgraph inside[network inside: internal, no route out]
+    N
+    B --> D[(db)]
+    B --> O[ollama, optional]
+    B --> T[tor]
+  end
+  T --> I[Internet]
+```
+
+- **Only Tor gets out.** `inside` is `internal: true`, so Docker gives it no gateway. Backend, database and model are in no other network, and
+  their name server is one that does not exist, because older Docker versions passed names on. nginx also needs `edge`, since a port
+  cannot be published otherwise; without masquerading, answers from the internet do not find the way back.
+- **Secrets** are made by `init` before every start, and only if they are missing. If one is missing beside a database, nothing starts. The files are
+  complete or absent, and a second start at the same time cannot replace them. The backend cannot see the root password.
+- **Address of a visitor:** nginx *replaces* `X-Forwarded-For` with the address it sees, or, behind Caddy, with the one that Caddy reports. So
+  the backend always has exactly one trusted proxy. nginx believes the header from anybody in server mode, which is safe only because it then
+  publishes no port.
+- **One backend process**, for the reasons in "Decisions". It is the gevent server of Flask-SocketIO, not gunicorn: there is no number of workers to
+  set wrong, and it is the same server as in development.
+- **Images** are built from the top folder, so that the licences get in. The `Dockerfile.dockerignore` files list what may enter, not what may not.
 
 ## Decisions
 

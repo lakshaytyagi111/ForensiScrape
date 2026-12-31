@@ -4,6 +4,7 @@ if __name__ == '__main__':
 
 import atexit
 import logging
+import os
 from datetime import datetime
 
 import pymysql
@@ -121,4 +122,4 @@ if __name__ == '__main__':
     scrape_worker.start()
     crawler.start()
     orchestrator.start()
-    socketio.run(app, host='127.0.0.1', port=5000, debug=False)
+    socketio.run(app, host='127.0.0.1', port=int(os.getenv('BACKEND_PORT') or 5000), debug=False)
