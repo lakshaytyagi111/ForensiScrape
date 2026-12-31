@@ -27,10 +27,10 @@ Severity: HIGH = fix before real use, MEDIUM = plan it, LOW = when nearby.
   `limit` it still returns everything, for older clients.
 - Solution: the same cursor pagination for links and images.
 
-### D7. Nothing is ever deleted (MEDIUM, OPEN)
-- State: reported pages and pages of blocked sites are hidden since migration 013, but stay in the database and in backups.
+### D7. Nothing is deleted by itself (MEDIUM, OPEN)
+- State: administrators can delete hidden pages permanently since migration 014. They stay in older backups.
 - Impact: pages, jobs and request logs (with IP addresses) grow forever.
-- Solution: retention periods, applied by the maintenance loop.
+- Solution: retention periods, applied by the maintenance loop, with `deletion_model.remove_content()`. Off unless the operator sets them.
 - Depends on: owner's decision. Evidence may have to be kept.
 
 ### D8. One web process (LOW, OPEN)
@@ -75,7 +75,8 @@ Severity: HIGH = fix before real use, MEDIUM = plan it, LOW = when nearby.
 
 ### D17. The crawler's directory remembers words from hidden pages (LOW, OPEN)
 - Impact: `crawl_sites.link_text` of another site, and sites first found through a hidden page, stay visible to administrators.
-- Solution: B7 (permanent deletion) could empty the link texts of sites linked only from deleted pages.
+- State: permanent deletion removes the link texts, not the sites. Hiding removes neither.
+- Solution: none planned. The site itself may be known from elsewhere too.
 
 ## Resolved
 

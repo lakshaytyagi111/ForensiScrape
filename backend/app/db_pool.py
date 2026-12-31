@@ -3,6 +3,7 @@ import threading
 import time
 from collections import deque
 from contextlib import contextmanager
+from functools import wraps
 
 import pymysql
 from pymysql.cursors import DictCursor
@@ -94,6 +95,25 @@ db_pool = DatabasePool(
 def get_db_connection():
     """Context manager: an autocommit connection from the pool"""
     return db_pool.connection()
+
+
+DEADLOCK = 1213
+
+
+def retry_deadlocks(action):
+    """
+    For a function that is one transaction. Two that lock the same rows in different order would wait for each other for ever, so
+    the database undoes one of them. That one can simply be done again.
+    """
+    @wraps(action)
+    def run(*args, **options):
+        for attempt in range(5):
+            try:
+                return action(*args, **options)
+            except pymysql.err.OperationalError as e:
+                if e.args[0] != DEADLOCK or attempt == 4:
+                    raise
+    return run
 
 
 @contextmanager

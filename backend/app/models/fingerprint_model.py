@@ -62,6 +62,44 @@ class FingerprintModel:
             [(b, host_hash, session_id) for b in sorted(buckets)])
 
     @staticmethod
+    def _saved_buckets(cursor, ids):
+        """{session id: (host, buckets it was indexed in)}"""
+        if not ids:
+            return {}
+        cursor.execute('SELECT session_id, host, dom_signature, text_signature, plain_signature FROM page_captures WHERE session_id IN %s',
+                       (tuple(ids),))
+        found = {row['session_id']: (row['host'], set(band_buckets(row['dom_signature'], row['text_signature'], row['plain_signature'])))
+                 for row in cursor.fetchall()}
+        cursor.execute('SELECT session_id, kind, value FROM page_fingerprints WHERE session_id IN %s AND kind IN %s', (tuple(ids), COMPARED_KINDS))
+        for row in cursor.fetchall():
+            if row['session_id'] in found:
+                found[row['session_id']][1].add(bucket(row['kind'], row['value']))
+        return found
+
+    @staticmethod
+    def index_again(cursor, ids, only=None):
+        """only: these buckets"""
+        for start in range(0, len(ids), 100):
+            for session_id, (host, buckets) in sorted(FingerprintModel._saved_buckets(cursor, ids[start:start + 100]).items()):
+                FingerprintModel._index(cursor, session_id, host, buckets if only is None else buckets & only)
+
+    @staticmethod
+    def remove(cursor, session_id):
+        """All that is known about how a page looked. The index names one page per site, so another one takes its place"""
+        cursor.execute('SELECT 1 FROM page_captures WHERE session_id = %s FOR UPDATE', (session_id,))  # backfill.py may be adding to it
+        host, buckets = FingerprintModel._saved_buckets(cursor, [session_id]).get(session_id, (None, set()))
+        ordered, removed = sorted(buckets), 0
+        for start in range(0, len(ordered), 500):
+            removed += cursor.execute('DELETE FROM similarity_index WHERE bucket IN %s AND host_hash = %s AND session_id = %s',
+                                      (tuple(ordered[start:start + 500]), bucket('host', host), session_id))
+        cursor.execute('DELETE FROM page_fingerprints WHERE session_id = %s', (session_id,))
+        cursor.execute('DELETE FROM page_captures WHERE session_id = %s', (session_id,))
+        if removed:
+            cursor.execute("""SELECT c.session_id FROM page_captures c JOIN visible_sessions s ON s.id = c.session_id
+                              WHERE c.host = %s ORDER BY c.session_id DESC LIMIT 20""", (host,))
+            FingerprintModel.index_again(cursor, [row['session_id'] for row in cursor.fetchall()], buckets)
+
+    @staticmethod
     def get_capture(session_id):
         """Where, when and exactly what was received. None for sessions older than this feature."""
         with get_db_connection() as conn, conn.cursor() as cursor:

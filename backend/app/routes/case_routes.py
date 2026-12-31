@@ -1,17 +1,26 @@
 """Cases and watches of the logged-in user"""
-from flask import Blueprint, Response, jsonify, session
+from flask import Blueprint, Response, g, jsonify, request, session
 
 from app.errors import ScrapeFailed
-from app.middlewares.auth_required import login_required
-from app.models.case_model import CaseModel, CaseRefused
+from app.middlewares.auth_required import admin_required, login_required
+from app.models.case_model import CaseModel, CaseOnHold, CaseRefused
 from app.models.user_model import UserModel
 from app.models.watch_model import KINDS, WatchModel, WatchRefused
-from app.routes.admin_routes import Invalid, body, checked, invalid, ok
+from app.models.settings_model import Refused
+from app.routes.admin_routes import Invalid, body, checked, invalid, ok, refused
 from app.utils.report import build
 
 case_bp = Blueprint('cases', __name__)
 for error in (Invalid, CaseRefused, WatchRefused, ScrapeFailed):
     case_bp.register_error_handler(error, invalid)
+case_bp.register_error_handler(Refused, refused)
+
+CASES_PER_PAGE = 50
+
+
+@case_bp.errorhandler(CaseOnHold)
+def on_hold(e):
+    return jsonify({'success': False, 'error': str(e), 'code': 'on_hold'}), 409
 
 
 def _found(result):
@@ -58,6 +67,37 @@ def change_case(case_id):
 @login_required
 def delete_case(case_id):
     return _found(CaseModel.delete(session['user_id'], case_id))
+
+
+def _on():
+    data = body()
+    if list(data) != ['on'] or type(data['on']) is not bool:
+        raise Invalid('on must be true or false')
+    return data['on']
+
+
+@case_bp.route('/cases/<int:case_id>/hold', methods=['PUT'])
+@login_required
+def hold(case_id):
+    """{"on": true}: keep the case, and the pages in it, as they are"""
+    if not _on():
+        return jsonify({'success': False, 'error': 'Only an administrator can lift a hold', 'code': 'admin_only'}), 403
+    return _found(CaseModel.hold(session['user_id'], case_id))
+
+
+@case_bp.route('/admin/cases')
+@admin_required
+def all_cases():
+    """?held=1 and ?offset=. Numbers, owners and dates, never a title"""
+    offset = min(max(request.args.get('offset', 0, type=int), 0), 10 ** 9)
+    rows = CaseModel.list_for_admins(request.args.get('held') == '1', offset, CASES_PER_PAGE + 1)
+    return ok({'cases': rows[:CASES_PER_PAGE], 'more': len(rows) > CASES_PER_PAGE})
+
+
+@case_bp.route('/admin/cases/<int:case_id>/hold', methods=['PUT'])
+@admin_required
+def hold_by_admin(case_id):
+    return _found(CaseModel.hold_by_admin(g.user, case_id, _on()))
 
 
 @case_bp.route('/cases/<int:case_id>/items', methods=['POST'])

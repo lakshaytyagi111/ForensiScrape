@@ -305,11 +305,12 @@ again, so a site blocked during the request leaves nothing behind.
 
 ## Hidden pages
 
-Any user can report a page (20 a day). It is hidden at once for everybody, until an administrator decides. Nothing is deleted.
+Any user can report a page (20 a day). It is hidden at once for everybody, until an administrator decides. Nothing is deleted unless an
+administrator orders it, see below.
 
 - **One rule for reading:** every query reads the view `visible_sessions`, never `scraping_sessions`. A test searches the code for the table
   name. Rows found through other tables (`page_fingerprints`, `alerts`, ...) must be joined with the view.
-- **`removed_pages`** has a row per page that is or was hidden: `hidden`, or `kept` if an administrator checked it and it is visible. `reason`
+- **`removed_pages`** has a row per page that is or was hidden: `hidden`, `kept` if an administrator checked it and it is visible, `deleting` or `deleted`. `reason`
   is `report`, `admin`, `blocked_site` or `blocklist`. Blocking a site hides its pages in the same transaction, those checked before too.
   Unblocking brings none back: an administrator restores them one by one.
 - **A person judges a page, not one saved version.** The decision covers every version of the address and every copy of the content (body or
@@ -325,7 +326,26 @@ Any user can report a page (20 a day). It is hidden at once for everybody, until
 - **`RemovalModel.sweep()`** runs every ten minutes and after each new list: pages of listed sites, and copies that were too many (2,000 at once).
 - **Administrators see** number, host, reason, names and dates (`GET /admin/removed`), never title, address or content.
 
-Known limits: a link text or the address of a site that was first seen on a hidden page stays in the crawler's directory. An old answer that repeats
+### Permanent deletion and cases on hold
+
+- **Only `POST /admin/removed/delete` sets `deleting`**, for hidden pages. It takes the copies and versions along that restoring would bring back,
+  and the administrator must confirm their number. `deletion_model.delete_next()` runs in the maintenance loop for up to 5 seconds a round.
+- **One transaction per page.** A stop undoes it and the next round repeats it; the page is invisible from the first moment to the last. What the
+  crawler's directory took over (title, link texts, addresses in messages) is cleaned before it, in steps that can be repeated, because saving a
+  page locks those tables in another order.
+- **`remove_content()` names every table.** A new column with a session id makes `test_deletion.py` fail until it is added in both places.
+- **What stays in the database:** the row in `removed_pages` (number, hashes, who and when), empty jobs, crawler pages, answers and case entries, the
+  site itself in the directory, and all that people wrote themselves: questions, titles, notes, watches. `scrape_jobs.session_id` stays, so that
+  an address that only led to the page is refused too.
+- **What stays elsewhere:** backups, the log files of the database, unused space in its data files, and server log files.
+- **A case on hold** (`cases.hold_at`) cannot be changed or deleted, except that entries can be added and it can be closed. The owner or an
+  administrator sets it, only an administrator lifts it. Every page its entries depend on is kept, but may be hidden. A held copy of a deleted
+  page keeps everything, because rows are deleted by page number.
+- **Hold against deletion:** both lock the row in `cases`. Whoever comes second waits: the hold finds empty entries, or the page goes back to
+  `hidden` and the log says so.
+- **No late writes:** answers, steps, alerts and case entries take a shared lock on `removed_pages` before they are saved.
+
+Known limits: a link text or the address of a site that was first seen on a hidden page stays in the crawler's directory until the page is deleted, the site itself also after. An old answer that repeats
 a page without naming its number is not found. Copies are recognised only if the content is the same, not if it is similar.
 
 ## Comparing accounts
@@ -416,6 +436,7 @@ calculated on request, never stored.
   `scraping_sessions` and its `scraped_*` tables. Rebuilt from the queries in the code, because the original definition
   was lost. Existing tables are left as they are.
 - `001_scrape_jobs.sql`: the queue.
+- `014_case_hold.sql`: `cases.hold_at` and `hold_by`, and keys on the page number in `scrape_jobs`, `crawl_pages` and `alerts`.
 - `013_removed_pages.sql`: `removed_pages`, `run_pages`, `case_item_pages`, the view `visible_sessions`, `blocked_hosts.source`, three settings,
   and `install_settings.page_links_filled`. **A migration that adds a column to `scraping_sessions` must create the view again** (a test checks
   it). The database user needs CREATE VIEW, which "all privileges on this database" includes.
@@ -436,7 +457,7 @@ calculated on request, never stored.
 `/health/*` gets 503 with `code: "updating"` (`failed` says whether the update stopped), because new code would ask for columns that do not exist yet.
 
 Tables in 001 and 002 have no foreign keys, because an older database may use another id type. Deleting a session must
-therefore delete its rows there too; index rows that point to a deleted session are harmless. Saving reads the real
+therefore delete its rows there too: use `deletion_model.remove_content()`. Saving reads the real
 column sizes from `information_schema` and shortens text to fit.
 
 ## Security

@@ -2,7 +2,7 @@
 from flask import Blueprint, g, jsonify, request, session
 
 from app.middlewares.auth_required import admin_required, login_required
-from app.models.removal_model import REPORTS_PER_DAY, RemovalModel, ReportLimit
+from app.models.removal_model import REPORTS_PER_DAY, NotConfirmed, RemovalModel, ReportLimit
 from app.models.settings_model import Refused
 from app.routes.admin_routes import Invalid, body, invalid, ok, refused
 
@@ -21,6 +21,11 @@ def too_many(e):
     answer = jsonify({'success': False, 'error': str(e), 'code': 'limit_reports_per_day', 'name': 'reports_per_day', 'limit': REPORTS_PER_DAY,
                       'used': REPORTS_PER_DAY, 'reset_at': e.reset_at})
     return answer, 429, {'Retry-After': e.wait}
+
+
+@removal_bp.errorhandler(NotConfirmed)
+def not_confirmed(e):
+    return jsonify({'success': False, 'error': str(e), 'code': 'confirm', 'pages': e.pages, 'held': e.held}), 409
 
 
 def _ids():
@@ -63,3 +68,17 @@ def hide():
 @admin_required
 def restore():
     return ok({'changed': RemovalModel.restore(g.user, _ids())})
+
+
+@removal_bp.route('/admin/removed/delete', methods=['POST'])
+@admin_required
+def delete():
+    """
+    {"ids": [1, 2], "confirm": 3}: delete hidden pages permanently, soon. confirm is the number of all pages that go, copies
+    included. Without it the answer is 409 with that number.
+    """
+    ids, confirm = _ids(), body().get('confirm')
+    if confirm is not None and type(confirm) is not int:
+        raise Invalid('confirm must be the number of pages')
+    pages, held = RemovalModel.delete(g.user, ids, confirm)
+    return ok({'deleting': pages, 'held': held})

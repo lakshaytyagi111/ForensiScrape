@@ -1,10 +1,9 @@
 import hashlib
 from urllib.parse import urlsplit
 
-import pymysql
-
-from app.db_pool import get_db_connection, transaction
+from app.db_pool import get_db_connection, retry_deadlocks, transaction
 from app.errors import PageRemoved, ScrapeRefused
+from app.models.fingerprint_model import FingerprintModel
 from app.models.log_model import LogModel
 from app.models.settings_model import Refused, admin_transaction
 from app.utils.blocklist import blocklist
@@ -14,7 +13,6 @@ REMOVED = 'This used a page that was removed'  # instead of an answer or a case 
 REPORTS_PER_DAY = 20
 MAX_LINKED = 2000  # copies hidden at once; sweep() does the rest
 CHUNK = 1000
-DEADLOCK = 1213
 EMPTY = hashlib.sha256(b'').hexdigest()  # an empty page says nothing about another empty page
 
 # scraping_sessions and not the view: this is the one place that has to see hidden pages
@@ -22,6 +20,14 @@ PAGE = """SELECT s.id, s.final_url, s.title, c.host, c.body_sha256, c.content_sh
           FROM scraping_sessions s LEFT JOIN page_captures c ON c.session_id = s.id"""
 IS_REMOVED = "state <> 'kept'"
 OPEN = "state IN ('hidden', 'kept')"  # not deleted, so it can still change
+
+
+class NotConfirmed(Exception):
+    """An administrator must confirm how many pages are deleted, because copies belong to them"""
+
+    def __init__(self, pages, held):
+        super().__init__(f"{pages} page{' is' if pages == 1 else 's are'} deleted permanently, copies included. Confirm this number")
+        self.pages, self.held = pages, held
 
 
 class ReportLimit(Exception):
@@ -32,21 +38,10 @@ class ReportLimit(Exception):
         self.reset_at, self.wait = reset_at, wait
 
 
-def _try_again(action):
-    """Two people who hide versions of one page at once lock them in different order. Then the database ends one of them"""
-    def run(*args):
-        for attempt in range(5):
-            try:
-                return action(*args)
-            except pymysql.err.OperationalError as e:
-                if e.args[0] != DEADLOCK or attempt == 4:
-                    raise
-    return run
-
-
 class RemovalModel:
     """
-    Which saved pages nobody may see. Nothing is deleted here: a hidden page can be restored.
+    Which saved pages nobody may see. Nothing is deleted here: a hidden page can be restored. Only delete() gives pages to
+    deletion_model.py, and only for an administrator.
 
     Reads need no code for this, because they use the view visible_sessions. What was copied out of a page, in an answer or a
     case, is found through run_pages and case_item_pages.
@@ -67,7 +62,7 @@ class RemovalModel:
         return RemovalModel._report(user_id, session_id)
 
     @staticmethod
-    @_try_again
+    @retry_deadlocks
     def _report(user_id, session_id):
         with transaction() as conn, conn.cursor() as cursor:
             cursor.execute('SELECT id FROM users WHERE id = %s FOR UPDATE', (user_id,))  # so that the count below stays right
@@ -87,11 +82,11 @@ class RemovalModel:
             pages = [page, *_versions(cursor, [page]), *_copies(cursor, [page])]
             _insert(cursor, pages, 'report', user_id, now)
             LogModel.add(cursor, user_id, 'pages', f'Reported page {session_id}')
-        _forget_titles(pages)
+        forget_titles(pages)
         return 'hidden'
 
     @staticmethod
-    @_try_again
+    @retry_deadlocks
     def hide_by_admin(actor, ids):
         """Hide pages, or decide that reported ones stay hidden. Returns the number of pages, copies included"""
         with admin_transaction(actor) as (cursor, _):
@@ -111,11 +106,11 @@ class RemovalModel:
             _insert(cursor, versions, 'admin', actor['id'], now)
             pages = _unique(pages + versions)
             LogModel.add(cursor, actor['id'], 'pages', _numbers('Hid', pages))
-        _forget_titles(pages)
+        forget_titles(pages)
         return len(pages)
 
     @staticmethod
-    @_try_again
+    @retry_deadlocks
     def restore(actor, ids):
         """Make hidden pages visible again, with their copies and what was hidden together with them"""
         with admin_transaction(actor) as (cursor, _):
@@ -128,13 +123,7 @@ class RemovalModel:
             if refused:
                 raise Refused('The site of these pages is blocked or on the abuse list: ' + ', '.join(map(str, sorted(refused))),
                               code='site_blocked')
-            wanted = tuple(p['id'] for p in pages)
-            cursor.execute("""SELECT session_id FROM removed_pages r WHERE state = 'hidden' AND EXISTS (
-                                  SELECT 1 FROM removed_pages o WHERE o.session_id IN %s AND o.hidden_at = r.hidden_at
-                                  AND o.hidden_by = r.hidden_by) LIMIT %s""", (wanted, MAX_LINKED))
-            together = {row['session_id'] for row in cursor.fetchall()}
-            others = _copies(cursor, pages) + [p for p in _versions(cursor, pages) if p['id'] in together]
-            others = [p for p in _unique(others) if p['id'] not in wanted]
+            others = _belonging(cursor, pages)
             refused = _on_refused_sites(cursor, others)
             pages = sorted(pages + [p for p in others if p['id'] not in refused], key=lambda p: p['id'])
             changed = 0
@@ -142,8 +131,55 @@ class RemovalModel:
                 changed += cursor.execute(
                     """UPDATE removed_pages SET state = 'kept', url_hash = %s, body_sha256 = %s, content_sha256 = %s, decided_by = %s,
                            decided_at = NOW() WHERE session_id = %s AND state = 'hidden'""", (*_hashes(page), actor['id'], page['id']))
+            FingerprintModel.index_again(cursor, [p['id'] for p in pages])  # a deleted version may have taken their place
             LogModel.add(cursor, actor['id'], 'pages', _numbers('Restored', pages))
             return changed
+
+    @staticmethod
+    def delete(actor, ids, confirm):
+        """
+        Give hidden pages to deletion_model.py, with the copies and versions that restore() would bring back. Pages in a case on
+        hold are never deleted: named ones are refused, and copies of them stay hidden. confirm: the number of pages, or
+        NotConfirmed tells it. Returns (number of pages, those left out because of a hold).
+        """
+        # A copy that was saved in the moment of the decision would stay behind
+        with get_db_connection() as conn, conn.cursor() as cursor:
+            cursor.execute(f"""{PAGE} JOIN removed_pages r ON r.session_id = s.id
+                               WHERE s.id IN %s AND r.state = 'hidden' AND r.url_hash IS NOT NULL""", (tuple(ids),))
+            judged = {_hashes(page): page for page in cursor.fetchall()}
+        for page in judged.values():
+            while _hide_rest(page):
+                pass
+        return RemovalModel._delete(actor, ids, confirm)
+
+    @staticmethod
+    @retry_deadlocks
+    def _delete(actor, ids, confirm):
+        with admin_transaction(actor) as (cursor, _):
+            cursor.execute('SELECT session_id, state FROM removed_pages WHERE session_id IN %s ORDER BY session_id FOR UPDATE', (tuple(ids),))
+            states = {row['session_id']: row['state'] for row in cursor.fetchall()}
+            visible = sorted(i for i in set(ids) if states.get(i, 'kept') == 'kept')
+            if visible:
+                raise Refused('Only hidden pages can be deleted. Not hidden: ' + ', '.join(map(str, visible)), code='not_hidden')
+            named = [i for i, state in states.items() if state == 'hidden']
+            if not named:
+                return 0, []  # asked for before
+            cursor.execute(PAGE + ' WHERE s.id IN %s', (tuple(named),))
+            others = [p['id'] for p in _belonging(cursor, list(cursor.fetchall()))]
+            if others:
+                cursor.execute("SELECT session_id FROM removed_pages WHERE session_id IN %s AND state = 'hidden' ORDER BY session_id FOR UPDATE",
+                               (tuple(others),))
+                others = [row['session_id'] for row in cursor.fetchall()]
+            held = held_pages(cursor, named + others, lock=True)
+            if held.intersection(named):
+                raise Refused('A case on hold uses these pages: ' + ', '.join(map(str, sorted(held.intersection(named)))), code='on_hold')
+            pages = sorted({*named, *others} - held)
+            if confirm != len(pages):
+                raise NotConfirmed(len(pages), sorted(held))
+            cursor.execute("""UPDATE removed_pages SET state = 'deleting', decided_by = %s, decided_at = NOW()
+                              WHERE session_id IN %s AND state = 'hidden'""", (actor['id'], tuple(pages)))
+            LogModel.add(cursor, actor['id'], 'pages', _numbers('Ordered the permanent deletion of', [{'id': i} for i in pages]))
+            return len(pages), sorted(held)
 
     @staticmethod
     def list(states, offset, limit):
@@ -155,7 +191,9 @@ class RemovalModel:
                    FROM removed_pages r LEFT JOIN users h ON h.id = r.hidden_by LEFT JOIN users d ON d.id = r.decided_by
                    WHERE r.state IN %s ORDER BY (r.state = 'hidden' AND r.reason = 'report' AND r.decided_at IS NULL) DESC,
                        r.hidden_at DESC, r.session_id DESC LIMIT %s OFFSET %s""", (tuple(states), limit, offset))
-            return list(cursor.fetchall())
+            pages = list(cursor.fetchall())
+            held = held_pages(cursor, [page['id'] for page in pages])
+            return [{**page, 'on_hold': page['id'] in held} for page in pages]
 
     @staticmethod
     def count_waiting():
@@ -238,21 +276,8 @@ class RemovalModel:
             cursor.execute(f"""{PAGE} JOIN removed_pages r ON r.session_id = s.id WHERE r.state = 'hidden' AND r.url_hash IS NOT NULL
                                AND GREATEST(r.hidden_at, COALESCE(r.decided_at, r.hidden_at)) > NOW() - INTERVAL 1 DAY""")
             judged = {_hashes(page): page for page in cursor.fetchall()}
-        hidden = 0
-        for page in judged.values():
-            with transaction() as conn, conn.cursor() as cursor:
-                cursor.execute('SELECT state, reason, hidden_by, hidden_at, decided_by, decided_at FROM removed_pages WHERE session_id = %s FOR UPDATE',
-                               (page['id'],))
-                first = cursor.fetchone()
-                if not first or first['state'] != 'hidden':
-                    continue  # restored a moment ago
-                pages = _copies(cursor, [page], new=True) + _versions(cursor, [page], new=True)
-                if pages:
-                    # As if they had been found at once, so that they are restored together too
-                    hidden += _insert(cursor, pages, 'report', first['hidden_by'], first['hidden_at'])
-                    cursor.execute('UPDATE removed_pages SET reason = %s, decided_by = %s, decided_at = %s WHERE session_id IN %s',
-                                   (first['reason'], first['decided_by'], first['decided_at'], tuple(p['id'] for p in pages)))
-        _forget_titles(judged.values())
+        hidden = sum(_hide_rest(page) for page in judged.values())
+        forget_titles(judged.values())
         return hidden
 
     @staticmethod
@@ -263,10 +288,12 @@ class RemovalModel:
     # ---- copies in answers and cases ----
 
     @staticmethod
-    def any_removed(cursor, ids):
+    def any_removed(cursor, ids, lock=False):
+        """lock: before content of these pages is saved, so that hiding and deleting them wait and then find it"""
         if not ids:
             return False
-        cursor.execute(f'SELECT 1 FROM removed_pages WHERE session_id IN %s AND {IS_REMOVED} LIMIT 1', (tuple(ids),))
+        cursor.execute(f"SELECT 1 FROM removed_pages WHERE session_id IN %s AND {IS_REMOVED} LIMIT 1{' LOCK IN SHARE MODE' if lock else ''}",
+                       (tuple(sorted(ids)),))
         return cursor.fetchone() is not None
 
     @staticmethod
@@ -288,6 +315,16 @@ class RemovalModel:
             for row in cursor.fetchall():
                 result[row['run_id']].append(row['session_id'])
         return result
+
+
+def held_pages(cursor, ids, lock=False):
+    """Those of these pages that a case on hold uses. lock: a hold that is being set is waited for, and a later one waits"""
+    if not ids:
+        return set()
+    # The hold is not in the WHERE, so that the cases without one are certainly locked too
+    cursor.execute(f"""SELECT p.session_id, c.hold_at FROM case_item_pages p JOIN case_items i ON i.id = p.item_id JOIN cases c ON c.id = i.case_id
+                       WHERE p.session_id IN %s{' LOCK IN SHARE MODE' if lock else ''}""", (tuple(ids),))
+    return {row['session_id'] for row in cursor.fetchall() if row['hold_at']}
 
 
 def _affected(cursor, table, column, ids):
@@ -400,6 +437,38 @@ def _copies(cursor, pages, new=False):
     return [p for p in _unique(found) if p['id'] not in known]
 
 
+def _belonging(cursor, pages):
+    """What is decided together with these hidden pages: their copies, and the versions that were hidden at the same time by the same person"""
+    if not pages:
+        return []
+    named = tuple(p['id'] for p in pages)
+    cursor.execute("""SELECT session_id FROM removed_pages r WHERE state = 'hidden' AND EXISTS (
+                          SELECT 1 FROM removed_pages o WHERE o.session_id IN %s AND o.hidden_at = r.hidden_at
+                          AND o.hidden_by = r.hidden_by) LIMIT %s""", (named, MAX_LINKED))
+    together = {row['session_id'] for row in cursor.fetchall()}
+    others = _copies(cursor, pages) + [p for p in _versions(cursor, pages) if p['id'] in together]
+    return [p for p in _unique(others) if p['id'] not in named]
+
+
+@retry_deadlocks
+def _hide_rest(page):
+    """Hide copies and versions of a judged page that are still visible. Returns their number"""
+    with transaction() as conn, conn.cursor() as cursor:
+        cursor.execute('SELECT state, reason, hidden_by, hidden_at, decided_by, decided_at FROM removed_pages WHERE session_id = %s FOR UPDATE',
+                       (page['id'],))
+        first = cursor.fetchone()
+        if not first or first['state'] != 'hidden':
+            return 0  # restored a moment ago
+        pages = _copies(cursor, [page], new=True) + _versions(cursor, [page], new=True)
+        if not pages:
+            return 0
+        # As if they had been found at once, so that they are restored together too
+        hidden = _insert(cursor, pages, 'report', first['hidden_by'], first['hidden_at'])
+        cursor.execute('UPDATE removed_pages SET reason = %s, decided_by = %s, decided_at = %s WHERE session_id IN %s',
+                       (first['reason'], first['decided_by'], first['decided_at'], tuple(p['id'] for p in pages)))
+        return hidden
+
+
 def _versions(cursor, pages, new=False):
     """Other saved versions of the same addresses"""
     known, urls = {p['id'] for p in pages}, {p['final_url'] for p in pages}
@@ -444,7 +513,7 @@ def _on_refused_sites(cursor, pages):
     return {p['id'] for p in pages if _host(p) in refused}
 
 
-def _forget_titles(pages):
+def forget_titles(pages):
     """
     The crawler's list of sites shows the title of the front page. After the transaction: here crawl_sites comes last, and
     saving a page locks it first.

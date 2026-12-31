@@ -49,7 +49,8 @@ The larger plan, with agents and OSINT sources, is in `PLATFORM_PROPOSAL.md`. It
 | F20 | Take embedded files out of pages before saving, with honest hashes | COMPLETED (2026-12-31) |
 | F22 | Refuse pictures and other files that are sent as web pages | COMPLETED (2026-12-31) |
 | F21 | Identifiers that others post too are not a strong link between accounts | COMPLETED (2026-12-31) |
-| F23 | Report, hide and restore pages; blocked sites for users too; no return of removed pages | COMPLETED (2026-12-31), backend only. Permanent deletion is not built |
+| F23 | Report, hide and restore pages; blocked sites for users too; no return of removed pages | COMPLETED (2026-12-31), backend only |
+| F24 | Permanent deletion by an administrator; cases on hold | COMPLETED (2026-12-31), backend only |
 | F11 | AI analysis | NOT STARTED: out of scope by owner's decision |
 | F12 | Image hashing | NOT STARTED: images are not fetched, by owner's decision |
 
@@ -67,6 +68,11 @@ The larger plan, with agents and OSINT sources, is in `PLATFORM_PROPOSAL.md`. It
 | S8 | Limits per user, set by administrators; scraping without an API key | COMPLETED (2026-12-31), with the pages in the frontend. The pages and routes for API keys are removed |
 
 ## Test record
+
+2026-12-31, permanent deletion and cases on hold (migration 014), Python 3.13.14, MariaDB 11.4, Windows: every test file passed, in two runs
+(two older tests had to learn the new routes and the field `on_hold`). New: `test_deletion.py` (39): a stop before each single query, a hold and
+a deletion at the same time in both orders, a search for the page's words in every table. The race tests fail if the locks are taken out. 200 small pages with
+300,000 addresses in the crawler's directory: 39 s in 8 rounds. Not run: MySQL 8, a browser, Docker.
 
 2026-12-31, hidden pages (migration 013), Python 3.13.14, MariaDB 11.4, Windows: 1228 passed, 0 failed, 11 skipped (10 need a model). New:
 `test_removal.py` (89), with simultaneous transactions; four of the race tests fail if the shared locks are taken out. 013 was applied to an empty

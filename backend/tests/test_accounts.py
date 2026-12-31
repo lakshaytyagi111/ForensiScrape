@@ -200,7 +200,8 @@ def test_a_login_without_a_password_takes_as_long(monkeypatch):
 
 def admin_routes():
     from app.run import app
-    return sorted((method, rule.rule.replace('<int:', '<').replace('<user_id>', '2').replace('<site_id>', '1').replace('<run_id>', '1'))
+    return sorted((method, rule.rule.replace('<int:', '<').replace('<user_id>', '2').replace('<site_id>', '1').replace('<run_id>', '1')
+                   .replace('<case_id>', '1'))
                   for rule in app.url_map.iter_rules() if rule.rule.startswith('/admin')
                   for method in rule.methods - {'HEAD', 'OPTIONS'})
 

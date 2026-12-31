@@ -13,6 +13,7 @@ from app.config import Config
 from app.errors import DatabaseUnavailable, ScrapeFailed, TorUnavailable
 from app.migrate import migrate
 from app.models.watch_model import WatchModel
+from app.models.deletion_model import delete_next
 from app.models.job_model import ClaimLost, JobModel
 from app.models.removal_model import RemovalModel
 from app.models.settings_model import SettingsModel
@@ -103,6 +104,7 @@ class ScrapeWorker:
                     log.warning('Recovered %d interrupted scrape(s)', recovered)
                 self.check_tor()
                 WatchModel.check_new()
+                delete_next()  # only what an administrator decided to delete
                 if time.monotonic() > swept + SWEEP_SECONDS:  # last, so that an error in it stops nothing else
                     hidden = RemovalModel.sweep()
                     swept = time.monotonic()

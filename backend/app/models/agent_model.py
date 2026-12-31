@@ -3,7 +3,7 @@ import secrets
 
 from app.agents.context import AgentFailed
 from app.agents.registry import AGENTS
-from app.db_pool import get_db_connection, transaction
+from app.db_pool import get_db_connection, retry_deadlocks, transaction
 from app.models.log_model import LogModel
 from app.models.removal_model import REMOVED, RemovalModel
 from app.utils.blocklist import blocklist
@@ -52,6 +52,7 @@ class AgentModel:
             return run
 
     @staticmethod
+    @retry_deadlocks
     def still_wanted(run, steps, pages=()):
         """
         Asked before every model call. Also extends the claim and saves the steps, so that a chat can show them, with the pages
@@ -62,15 +63,16 @@ class AgentModel:
                               WHERE r.claim_token = %s AND r.status = 'running' FOR UPDATE""", (run['claim_token'],))
             if not cursor.fetchone():
                 return False
-            cursor.execute('UPDATE agent_runs SET lease_until = NOW() + INTERVAL %s MINUTE, steps = %s WHERE id = %s',
-                           (LEASE_MINUTES, json.dumps(steps), run['id']))
             _add_pages(cursor, run['id'], pages)
-            removed = RemovalModel.any_removed(cursor, pages)
+            removed = RemovalModel.any_removed(cursor, pages, lock=True)
+            cursor.execute('UPDATE agent_runs SET lease_until = NOW() + INTERVAL %s MINUTE, steps = %s WHERE id = %s',
+                           (LEASE_MINUTES, json.dumps([] if removed else steps), run['id']))
         if removed:
             raise AgentFailed(REMOVED)
         return True
 
     @staticmethod
+    @retry_deadlocks
     def finish(run, context, output=None, error=None):
         """Save the proposal or the reason why there is none. Ignored if the task was cancelled meanwhile."""
         days, steps, pages = AGENTS[run['agent']].keep_days, context.steps if context else [], context.used if context else ()
@@ -78,7 +80,7 @@ class AgentModel:
             if not cursor.execute("SELECT id FROM agent_runs WHERE claim_token = %s AND status = 'running' FOR UPDATE", (run['claim_token'],)):
                 return
             _add_pages(cursor, run['id'], pages)  # one removed from now on is found through this
-            if RemovalModel.any_removed(cursor, pages):
+            if RemovalModel.any_removed(cursor, pages, lock=True):
                 output, error, steps = None, REMOVED, []
             cursor.execute(
                 """UPDATE agent_runs SET status = %s, claim_token = NULL, lease_until = NULL, finished_at = NOW(),

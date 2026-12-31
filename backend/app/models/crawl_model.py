@@ -73,7 +73,7 @@ class CrawlModel:
     @staticmethod
     def _known_pages(cursor, site_id, all_languages, before_id=None):
         """The site's pages, or those older than one of them"""
-        cursor.execute('SELECT id, url, status FROM crawl_pages WHERE site_id = %s ORDER BY id', (site_id,))
+        cursor.execute("SELECT id, url, status FROM crawl_pages WHERE site_id = %s AND url <> '' ORDER BY id", (site_id,))
         known = KnownPages(all_languages=all_languages)
         for row in cursor.fetchall():
             known.learn_language(row['url'])
@@ -381,7 +381,7 @@ class CrawlModel:
             if not site:
                 return False
             cursor.execute("""UPDATE crawl_pages SET status = 'queued', attempts = 0, next_fetch_at = NOW()
-                              WHERE site_id = %s""", (site_id,))
+                              WHERE site_id = %s AND url <> ''""", (site_id,))  # empty: deleted permanently
             cursor.execute('UPDATE crawl_sites SET next_request_at = GREATEST(COALESCE(next_request_at, NOW()), NOW()) WHERE id = %s',
                            (site_id,))
             CrawlModel._log(cursor, user_id, f"{site['host']}: crawl again")
@@ -452,7 +452,7 @@ class CrawlModel:
             site['all_languages'] = bool(site['all_languages'])
             site['robots_txt'] = (site['robots_txt'] or '')[:5000]
             cursor.execute(
-                """SELECT p.url, p.depth, p.status, p.last_error, UNIX_TIMESTAMP(p.fetched_at) AS fetched_at,
+                """SELECT p.id, p.url, p.depth, p.status, p.last_error, UNIX_TIMESTAMP(p.fetched_at) AS fetched_at,
                           p.last_session_id AS session_id, s.final_url, s.title,
                           (SELECT COUNT(*) FROM crawl_captures c WHERE c.page_id = p.id) AS versions
                    FROM crawl_pages p LEFT JOIN visible_sessions s ON s.id = p.last_session_id
@@ -471,13 +471,13 @@ class CrawlModel:
     def _leave_out_removed(cursor, site):
         """The addresses of removed pages are not shown, only how many there are"""
         cursor.execute(
-            """SELECT p.url FROM crawl_pages p WHERE p.site_id = %s AND ((p.status = 'skipped' AND p.last_error = %s)
+            """SELECT p.id, p.url FROM crawl_pages p WHERE p.site_id = %s AND ((p.status = 'skipped' AND p.last_error = %s)
                    OR EXISTS (SELECT 1 FROM removed_pages r WHERE r.session_id = p.last_session_id AND r.state <> 'kept')
                    OR EXISTS (SELECT 1 FROM removed_pages r WHERE r.url_hash = p.url_hash AND r.state <> 'kept'))""", (site['id'], PAGE_REMOVED))
-        removed = {row['url'] for row in cursor.fetchall()}
+        removed = {row['id']: row['url'] for row in cursor.fetchall()}
         site['removed_pages'] = len(removed)
-        site['pages'] = [page for page in site['pages'] if page['url'] not in removed]
-        starts = {url[:200] for url in removed}  # the reason why another page was skipped is cut
+        site['pages'] = [page for page in site['pages'] if page.pop('id') not in removed]
+        starts = {url[:200] for url in removed.values() if url}  # the reason why another page was skipped is cut
         for page in site['pages']:
             if page['last_error'] and any(start in page['last_error'] for start in starts):
                 page['last_error'] = 'Another address of a removed page'

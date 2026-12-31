@@ -66,7 +66,7 @@ def log(db, area='pages'):
 
 def test_no_query_forgets_the_rule():
     """A new query on scraping_sessions would show hidden pages. Read visible_sessions instead"""
-    allowed = {'removal_model.py', 'account_model.py', 'retention.py'}
+    allowed = {'removal_model.py', 'deletion_model.py', 'account_model.py', 'retention.py'}
     fine = ("INSERT INTO scraping_sessions (", "limits.get(('scraping_sessions'", "table_name = 'scraping_sessions'")
     found = [f'{path.name}:{number}' for path in APP.rglob('*.py') if path.name not in allowed
              for number, line in enumerate(path.read_text(encoding='utf-8').splitlines(), 1)
@@ -297,7 +297,7 @@ def test_any_user_can_report(client, admin, db, world):
     listing = admin.get('/admin/removed').json['data']
     assert listing['waiting'] == 1 and listing['more'] is False and len(listing['pages']) == 1
     row = listing['pages'][0]
-    assert set(row) == {'id', 'state', 'reason', 'host', 'hidden_by', 'hidden_at', 'decided_by', 'decided_at'}
+    assert set(row) == {'id', 'state', 'reason', 'host', 'hidden_by', 'hidden_at', 'decided_by', 'decided_at', 'on_hold'}
     assert (row['id'], row['state'], row['reason'], row['host'], row['hidden_by'], row['decided_by']) == (world.page, 'hidden', 'report', 'a.test', 'user2', None)
     assert [a['key'] for a in admin.get('/alerts').json['data']['system'] if a['key'] == 'pages_reported'] and 'pages_reported' not in them.get('/alerts').text
     hide(admin, world.page)  # the administrator agrees

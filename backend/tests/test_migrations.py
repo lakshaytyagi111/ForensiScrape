@@ -1,4 +1,4 @@
-"""Migrations 010 to 013 on databases of different age, in the order in which they can arrive"""
+"""Migrations 010 to 014 on databases of different age, in the order in which they can arrive"""
 import os
 import shutil
 
@@ -192,6 +192,41 @@ def test_removed_pages_on_an_empty_database_and_back(old):
     assert old.apply(lambda name: name < '014') == [REMOVED]
 
 
+HOLD = '014_case_hold.sql'
+
+
+def hold_schema(cursor):
+    cursor.execute("""SELECT CONCAT(TABLE_NAME, '.', COLUMN_NAME) AS name FROM information_schema.COLUMNS
+                      WHERE TABLE_SCHEMA = DATABASE() AND COLUMN_NAME IN ('hold_at', 'hold_by')
+                      UNION SELECT DISTINCT INDEX_NAME FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE()
+                      AND INDEX_NAME IN ('idx_jobs_session', 'idx_pages_session', 'idx_alerts_session')""")
+    return {row['name'] for row in cursor.fetchall()}
+
+
+def test_case_hold_on_a_database_with_data(old):
+    old.apply(lambda name: name < '014')
+    old.execute("INSERT INTO cases (id, user_id, title, notes, created_at, updated_at) VALUES (7, 1, 't', 'n', NOW(), NOW())")
+    assert old.apply(lambda name: name < '015') == [HOLD] and old.apply(lambda name: name < '015') == []
+    old.execute('UPDATE cases SET hold_at = NOW(), hold_by = 1')
+    old.execute('DELETE FROM schema_migrations WHERE name = %s', (HOLD,))
+    assert old.apply(lambda name: name < '015') == [HOLD]  # again after a stop: the hold stays
+    old.execute('SELECT title, notes, hold_by, hold_at IS NULL AS free FROM cases')
+    assert old.fetchall() == [{'title': 't', 'notes': 'n', 'hold_by': 1, 'free': 0}]
+
+
+def test_case_hold_on_an_empty_database_and_back(old):
+    import re
+    assert old.apply(lambda name: name < '015')[-1] == HOLD
+    whole = hold_schema(old)
+    assert len(whole) == 5
+    comment = re.search(r'Rollback: (.*?)\n-- \(', (MIGRATIONS / HOLD).read_text(encoding='utf-8'), re.S)[1].replace('\n--', ' ')
+    for statement in filter(str.strip, comment.split(';')):
+        old.execute(statement)
+    assert hold_schema(old) == set()
+    old.execute('DELETE FROM schema_migrations WHERE name = %s', (HOLD,))
+    assert old.apply(lambda name: name < '015') == [HOLD] and hold_schema(old) == whole
+
+
 def test_the_view_has_every_column(old):
     """A later migration that adds a column to scraping_sessions must create the view again"""
     old.apply(lambda name: True)
@@ -213,9 +248,9 @@ def test_the_rights_of_a_normal_installation_are_enough(old, monkeypatch):
     try:
         monkeypatch.setattr(Config, 'DB_USER', 'fs_test')
         monkeypatch.setattr(Config, 'DB_PASSWORD', 'invented')
-        assert old.apply(lambda n: True)[-1] == REMOVED
-        old.execute('DELETE FROM schema_migrations WHERE name = %s', (REMOVED,))
-        assert old.apply(lambda n: True) == [REMOVED]  # CREATE OR REPLACE needs DROP as well
+        assert old.apply(lambda n: True)[-2:] == [REMOVED, HOLD]
+        old.execute('DELETE FROM schema_migrations WHERE name IN (%s, %s)', (REMOVED, HOLD))
+        assert old.apply(lambda n: True) == [REMOVED, HOLD]  # CREATE OR REPLACE needs DROP as well
         conn = pymysql.connect(host='127.0.0.1', port=Config.DB_PORT, user='fs_test', password='invented', database=name, autocommit=True)
         with conn.cursor() as cursor:
             cursor.execute('SELECT COUNT(*) FROM visible_sessions')

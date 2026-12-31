@@ -123,6 +123,8 @@ def backfill(pause=0):
             log.warning('Page %s cannot be read again: %s', last, type(e).__name__)
             signature, values = b'', []
         with transaction() as conn, conn.cursor() as cursor:
+            if not cursor.execute('SELECT 1 FROM page_captures WHERE session_id = %s FOR UPDATE', (last,)):
+                continue  # deleted while it was read
             if row['no_layout']:
                 FingerprintModel.add_plain_layout(cursor, last, row['host'], signature)
             FingerprintModel.add_values(cursor, last, row['host'], values)

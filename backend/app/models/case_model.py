@@ -4,8 +4,10 @@ import json
 from app.agents.guard import is_quote
 from app.agents.library import Library
 from app.agents.pages import in_thread, query, text_of
-from app.db_pool import get_db_connection, transaction
+from app.db_pool import get_db_connection, retry_deadlocks, transaction
+from app.models.log_model import LogModel
 from app.models.removal_model import REMOVED, RemovalModel
+from app.models.settings_model import admin_transaction
 from app.models.site_model import SiteModel
 
 MAX_CASES = 200  # per user
@@ -14,6 +16,20 @@ MAX_ITEMS = 500  # per case
 
 class CaseRefused(Exception):
     """The message is shown to the user"""
+
+
+class CaseOnHold(CaseRefused):
+    def __init__(self):
+        super().__init__('This case is on hold. Nothing in it can be changed or deleted until an administrator lifts the hold')
+
+
+def _check_hold(cursor, user_id, case_id):
+    """Lock the case for a change, so that a hold cannot be set meanwhile. False if it is not the user's"""
+    cursor.execute('SELECT hold_at FROM cases WHERE id = %s AND user_id = %s FOR UPDATE', (case_id, user_id))
+    case = cursor.fetchone()
+    if case and case['hold_at']:
+        raise CaseOnHold()
+    return case is not None
 
 
 class CaseModel:
@@ -32,7 +48,7 @@ class CaseModel:
     @staticmethod
     def list(user_id):
         with get_db_connection() as conn, conn.cursor() as cursor:
-            cursor.execute("""SELECT c.id, c.title, c.closed, UNIX_TIMESTAMP(c.updated_at) AS updated_at,
+            cursor.execute("""SELECT c.id, c.title, c.closed, UNIX_TIMESTAMP(c.updated_at) AS updated_at, UNIX_TIMESTAMP(c.hold_at) AS hold_at,
                                      (SELECT COUNT(*) FROM case_items i WHERE i.case_id = c.id) AS items
                               FROM cases c WHERE c.user_id = %s ORDER BY c.closed, c.updated_at DESC, c.id DESC""", (user_id,))
             return [{**row, 'closed': bool(row['closed'])} for row in cursor.fetchall()]
@@ -40,7 +56,7 @@ class CaseModel:
     @staticmethod
     def get(user_id, case_id):
         with get_db_connection() as conn, conn.cursor() as cursor:
-            cursor.execute("""SELECT id, title, notes, closed, UNIX_TIMESTAMP(created_at) AS created_at FROM cases
+            cursor.execute("""SELECT id, title, notes, closed, UNIX_TIMESTAMP(created_at) AS created_at, UNIX_TIMESTAMP(hold_at) AS hold_at FROM cases
                               WHERE id = %s AND user_id = %s""", (case_id, user_id))
             case = cursor.fetchone()
             if not case:
@@ -49,21 +65,62 @@ class CaseModel:
                               WHERE case_id = %s ORDER BY id""", (case_id,))
             items = [{**row, 'content': json.loads(row['content'])} for row in cursor.fetchall()]
             removed = RemovalModel.affected_items(cursor, [item['id'] for item in items])
-        items = [{**item, 'kind': 'removed', 'content': {'text': REMOVED}} if item['id'] in removed else item for item in items]
+        items = [{**item, 'kind': 'removed', 'content': {'text': REMOVED}} if item['id'] in removed and item['kind'] != 'removed' else item
+                 for item in items]  # one of the kind `removed` says itself that its page was deleted
         return {**case, 'closed': bool(case['closed']), 'items': items}
 
     @staticmethod
+    @retry_deadlocks
     def change(user_id, case_id, changes):
-        with get_db_connection() as conn, conn.cursor() as cursor:
+        """A case on hold can only be closed and opened"""
+        with transaction() as conn, conn.cursor() as cursor:
+            if changes.keys() - {'closed'} and not _check_hold(cursor, user_id, case_id):
+                return False
             return cursor.execute(f"UPDATE cases SET {', '.join(f'{k} = %s' for k in changes)}, updated_at = NOW() WHERE id = %s AND user_id = %s",
                                   (*changes.values(), case_id, user_id)) > 0
 
     @staticmethod
+    @retry_deadlocks
     def delete(user_id, case_id):
-        with get_db_connection() as conn, conn.cursor() as cursor:
-            return cursor.execute('DELETE FROM cases WHERE id = %s AND user_id = %s', (case_id, user_id)) > 0
+        with transaction() as conn, conn.cursor() as cursor:
+            return _check_hold(cursor, user_id, case_id) and cursor.execute('DELETE FROM cases WHERE id = %s', (case_id,)) > 0
 
     @staticmethod
+    @retry_deadlocks
+    def hold(user_id, case_id):
+        """By the owner, who cannot lift it. A page of the case that is being deleted at this moment is gone before, or stays"""
+        with transaction() as conn, conn.cursor() as cursor:
+            cursor.execute('SELECT user_id, hold_at FROM cases WHERE id = %s FOR UPDATE', (case_id,))
+            case = cursor.fetchone()
+            if not case or case['user_id'] != user_id:
+                return False
+            _set_hold(cursor, user_id, case_id, case, True)
+            return True
+
+    @staticmethod
+    @retry_deadlocks
+    def hold_by_admin(actor, case_id, on):
+        with admin_transaction(actor) as (cursor, _):
+            cursor.execute('SELECT hold_at FROM cases WHERE id = %s FOR UPDATE', (case_id,))
+            case = cursor.fetchone()
+            if not case:
+                return False
+            _set_hold(cursor, actor['id'], case_id, case, on)
+            return True
+
+    @staticmethod
+    def list_for_admins(held, offset, limit):
+        """Never a title or what is in it: only its owner may read a case. held: only those on hold"""
+        with get_db_connection() as conn, conn.cursor() as cursor:
+            cursor.execute(
+                f"""SELECT c.id, u.username AS owner, UNIX_TIMESTAMP(c.created_at) AS created_at, UNIX_TIMESTAMP(c.hold_at) AS hold_at,
+                           h.username AS hold_by
+                    FROM cases c LEFT JOIN users u ON u.id = c.user_id LEFT JOIN users h ON h.id = c.hold_by
+                    {'WHERE c.hold_at IS NOT NULL' if held else ''} ORDER BY c.id DESC LIMIT %s OFFSET %s""", (limit, offset))
+            return list(cursor.fetchall())
+
+    @staticmethod
+    @retry_deadlocks
     def add(user_id, case_id, run_id=None, session_id=None, note=None):
         """
         Add an answer from the user's chats, one of their pages, or a note. The content is read here and
@@ -88,6 +145,8 @@ class CaseModel:
             cursor.execute('SELECT COUNT(*) AS n FROM case_items WHERE case_id = %s', (case_id,))
             if cursor.fetchone()['n'] >= MAX_ITEMS:
                 raise CaseRefused(f'A case can hold {MAX_ITEMS} entries')
+            if RemovalModel.any_removed(cursor, pages, lock=True):
+                return False  # removed since it was read above
             # Saving the same thing twice keeps the first copy
             if cursor.execute("""INSERT IGNORE INTO case_items (case_id, run_id, session_id, kind, content, created_at)
                                  VALUES (%s, %s, %s, %s, %s, NOW())""", (case_id, run_id, session_id, kind, json.dumps(content))):
@@ -115,10 +174,11 @@ class CaseModel:
                 'pages': evidence(Library(user_id), sources)}, used | sources
 
     @staticmethod
+    @retry_deadlocks
     def remove_item(user_id, case_id, item_id):
-        with get_db_connection() as conn, conn.cursor() as cursor:
-            return cursor.execute("""DELETE i FROM case_items i JOIN cases c ON c.id = i.case_id
-                                     WHERE i.id = %s AND c.id = %s AND c.user_id = %s""", (item_id, case_id, user_id)) > 0
+        with transaction() as conn, conn.cursor() as cursor:
+            return _check_hold(cursor, user_id, case_id) and cursor.execute(
+                'DELETE FROM case_items WHERE id = %s AND case_id = %s', (item_id, case_id)) > 0
 
     @staticmethod
     def verify(user_id, case):
@@ -140,6 +200,13 @@ class CaseModel:
             result[session_id] = {**_hash_matches(library, session_id),
                                   'quotes': in_thread(lambda: {q: is_quote(q, text) for q in wanted})}
         return result
+
+
+def _set_hold(cursor, user_id, case_id, case, on):
+    if bool(case['hold_at']) == on:
+        return  # keeps the first date
+    cursor.execute('UPDATE cases SET hold_at = IF(%s, NOW(), NULL), hold_by = IF(%s, %s, NULL) WHERE id = %s', (on, on, user_id, case_id))
+    LogModel.add(cursor, user_id, 'cases', f"{'Put case' if on else 'Lifted the hold of case'} {case_id}{' on hold' if on else ''}")
 
 
 def evidence(library, ids):

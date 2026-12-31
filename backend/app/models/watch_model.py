@@ -1,6 +1,7 @@
 from app.agents.library import Library
 from app.agents.pages import text_of
 from app.db_pool import get_db_connection, transaction
+from app.models.removal_model import RemovalModel
 from app.utils.crawl_rules import host_of
 from app.utils.url_utils import normalise_url
 
@@ -82,6 +83,8 @@ class WatchModel:
         for page in pages:
             alerts = WatchModel._matches(page['user_id'], page['session_id'])
             with transaction() as conn, conn.cursor() as cursor:
+                if alerts and RemovalModel.any_removed(cursor, [page['session_id']], lock=True):
+                    alerts = []  # removed while it was compared
                 for watch_id, detail in alerts:
                     found += cursor.execute("""INSERT IGNORE INTO alerts (watch_id, session_id, detail, created_at)
                                                SELECT id, %s, LEFT(%s, 300), NOW() FROM watches WHERE id = %s""",
