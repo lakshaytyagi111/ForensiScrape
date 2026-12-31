@@ -12,8 +12,9 @@ For administrators, under **Administration**. Every change here is written to th
 The person opens the link, chooses a password, and logs in with the name you entered. The link works once, for 72 hours.
 An e-mail address is never needed. The app sends no e-mail.
 
-If you open the app at `localhost`, the link works only on your own computer. For people at other computers, open the app at the
-address they use, and make the link there.
+If you open the app at `localhost`, the link works only on your own computer. The installation with `start.cmd` can be reached from no other
+computer, so for a team, [install it on a server](../getting-started/install-docker.md). If the app has an address for other computers, open it there
+and make the link there.
 
 ## What you can do with an account
 

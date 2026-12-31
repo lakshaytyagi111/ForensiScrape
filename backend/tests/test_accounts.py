@@ -756,8 +756,10 @@ def test_answers_while_the_database_is_updated(client, anonymous, monkeypatch):
     for path in ('/check-auth', '/about', '/admin/users', '/nowhere'):
         answer = me.get(path)
         assert answer.status_code == 503 and answer.json['code'] == 'updating' and 'being updated' in answer.json['error']
+        assert answer.json['failed'] is False
     assert anonymous.get('/health/live').status_code == anonymous.get('/health/ready').status_code == 200
     monkeypatch.setattr(scrape_worker, 'problem', 'broken', raising=False)
-    assert 'failed' in me.get('/about').json['error'] and 'broken' not in me.get('/about').json['error']
+    answer = me.get('/about').json
+    assert answer['failed'] is True and 'failed' in answer['error'] and 'broken' not in str(answer)
     scrape_worker.migrated.set()
     assert me.get('/check-auth').json['authenticated']  # the login is still there

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import AppLink from '../components/AppLink'
+import FirstSteps from '../components/FirstSteps'
 import api from '../services/api'
 import type { ScrapSession } from '../services/types'
 import { cleanTitle, hostOf } from '../services/utils'
@@ -26,12 +27,18 @@ type DashboardData = {
 export default function Dashboard() {
   const [data, setData] = useState<DashboardData | null>(null)
   const [failure, setFailure] = useState<unknown>(null)
+  const [sessions, setSessions] = useState<ScrapSession[] | null>(null)
+  const [sessionsError, setSessionsError] = useState<string | null>(null)
 
   useEffect(() => {
     api
       .get('/api/dashboard')
       .then(r => setData(r.data))
       .catch(setFailure)
+    api
+      .get('/api/scrap/my-scraps?limit=5&latest=1')
+      .then(r => setSessions(r.data))
+      .catch((e: Error) => setSessionsError(e.message))
   }, [])
 
   if (failure) return <ErrorPage error={failure} />
@@ -62,10 +69,12 @@ export default function Dashboard() {
 
         <p className="text-muted-foreground">
           {data
-            ? `Welcome back, ${data.user_data.username}`
+            ? `Welcome, ${data.user_data.username}`
             : 'Welcome to your dashboard'}
         </p>
       </div>
+
+      {data && sessions && <FirstSteps isAdmin={data.user_data.role === 'admin'} hasPages={sessions.length > 0} />}
 
       {/* ───────── Overview (flat, Notion-like) ───────── */}
       <Card>
@@ -115,7 +124,7 @@ export default function Dashboard() {
           </CardTitle>
         </CardHeader>
         <CardContent>
-          <Recent />
+          <Recent sessions={sessions} error={sessionsError} />
         </CardContent>
       </Card>
     </div>
@@ -124,17 +133,7 @@ export default function Dashboard() {
 
 /* ───────── Small components ───────── */
 
-function Recent() {
-  const [sessions, setSessions] = useState<ScrapSession[] | null>(null)
-  const [error, setError] = useState<string | null>(null)
-
-  useEffect(() => {
-    api
-      .get('/api/scrap/my-scraps?limit=5&latest=1')
-      .then(r => setSessions(r.data))
-      .catch((e: Error) => setError(e.message))
-  }, [])
-
+function Recent({ sessions, error }: { sessions: ScrapSession[] | null; error: string | null }) {
   if (error) return <p role="alert" className="text-sm text-danger">Could not load your last scrapes: {error}</p>
   if (!sessions) return <p className="text-sm text-muted-foreground">Loading…</p>
   if (sessions.length === 0) {

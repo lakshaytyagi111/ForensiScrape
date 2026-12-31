@@ -36,6 +36,8 @@ class Context:
         self.model = model_name
         self.user_id, self.history = user_id, history  # whose data, and earlier turns of a chat
         self.shown = {}  # source id -> all text of it the model has seen
+        # Pages the answer depends on, also through earlier answers. If one is removed, nobody may read the answer
+        self.used = {i for turn in history for i in turn.get('pages', ())}
         self.steps, self.warnings = [], []
         self.tokens_in = self.tokens_out = 0
         self._still_wanted = still_wanted
@@ -45,11 +47,17 @@ class Context:
     def log(self, kind, detail):
         self.steps.append({'kind': kind, 'detail': str(detail)[:500]})
 
+    def use(self, *pages):
+        """For text that comes from saved pages without naming one as its source"""
+        self.used.update(pages)
+
     def show(self, source, text, limit):
         """Mark text as untrusted and remember it, so that quotes can be checked"""
         # Cut first: searching all of a huge page would stop the server, and only the start is shown
         text, order = guard.remove_orders(guard.in_plain_text(guard.beginning(text, SEARCHED * limit)))
         source, text = str(source), guard.fit(text, limit)
+        if source.isdigit():
+            self.use(int(source))
         self.shown[source] = self.shown.get(source, '') + '\n' + text
         if order and len(self.warnings) < 10:
             self.warnings.append(f'Source {source} may try to give orders to an AI: "{order}". The sentence was removed')

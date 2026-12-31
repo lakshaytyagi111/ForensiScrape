@@ -69,9 +69,10 @@ def create_app(config_class=None):
         """New code would ask for columns that do not exist yet"""
         if not scrape_worker._started or scrape_worker.migrated.is_set() or request.path.startswith('/health/'):
             return None
-        message = ('The database update failed. The operator finds the reason in the server log'
-                   if getattr(scrape_worker, 'problem', None) else 'The database is being updated. This page continues by itself')
-        return jsonify({'success': False, 'error': message, 'errors': [message], 'code': 'updating'}), 503
+        failed = bool(getattr(scrape_worker, 'problem', None))
+        message = ('The database update failed. The operator finds the reason in the server log' if failed
+                   else 'The database is being updated. This page continues by itself')
+        return jsonify({'success': False, 'error': message, 'errors': [message], 'code': 'updating', 'failed': failed}), 503
 
     init_routes(app)
     socketio.init_app(app)

@@ -58,6 +58,6 @@ All other settings are in the file `.env` in the backend folder. The Windows set
 | `MAX_ACTIVE_JOBS_PER_USER` | 50 | Ceiling for the limit **Scrapes at the same time**, also if it is unlimited |
 | `MAX_ACTIVE_JOBS` | 200 | Scrapes of all users together that can wait or run. Above it the app answers *The system is busy* |
 
-`GENAI_MASTER_KEY` and `GENAI_SALT` protect a Gemini key saved in a profile. That key is not used for anything at present.
+`GENAI_MASTER_KEY` and `GENAI_SALT` protect Gemini keys that older versions saved. They are not used, and none can be entered any more.
 
 The remaining settings are in `app/config.py`.

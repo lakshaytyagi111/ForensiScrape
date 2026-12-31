@@ -270,7 +270,7 @@ class UserModel:
         with get_db_connection() as conn:
             try:
                 with conn.cursor() as cursor:
-                    cursor.execute('SELECT COUNT(*) AS scrap_counts FROM scraping_sessions WHERE user_id = %s', (user_id,))
+                    cursor.execute('SELECT COUNT(*) AS scrap_counts FROM visible_sessions WHERE user_id = %s', (user_id,))
                     return cursor.fetchone()
             except Exception as e:
                 print(f"[DashboardModel] Error: {e}")

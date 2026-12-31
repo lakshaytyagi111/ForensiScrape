@@ -1,4 +1,4 @@
-"""Migrations 010 to 012 on databases of different age, in the order in which they can arrive"""
+"""Migrations 010 to 013 on databases of different age, in the order in which they can arrive"""
 import os
 import shutil
 
@@ -136,3 +136,90 @@ def test_limits_on_an_empty_database_and_back(old):
     old.execute("DELETE FROM schema_migrations WHERE name = '012_limits.sql'")
     assert old.apply(lambda name: name < '013') == ['012_limits.sql']
     assert limits_of(old) == [LIMITS]
+
+
+REMOVED = '013_removed_pages.sql'
+
+
+def new_settings(cursor):
+    cursor.execute('SELECT require_blocklist, stop_terms_for_users, account_comparison, page_links_filled FROM install_settings')
+    return tuple(cursor.fetchone().values())
+
+
+def visible(cursor):
+    cursor.execute('SELECT id FROM visible_sessions ORDER BY id')
+    return [row['id'] for row in cursor.fetchall()]
+
+
+def add_pages(cursor):
+    cursor.execute("""INSERT INTO scraping_sessions (id, user_id, original_url, final_url, title, scraped_at)
+                      VALUES (1, 50, 'http://a.test/', 'http://a.test/', 'A', NOW()), (2, 50, 'http://b.test/', 'http://b.test/', 'B', NOW())""")
+
+
+@pytest.mark.parametrize('compares', [True, False])
+def test_removed_pages_on_a_database_with_data(old, compares):
+    old.apply(lambda name: name < '013')
+    fill(old)
+    add_pages(old)
+    old.execute("INSERT INTO blocked_hosts (host_md5) VALUES (UNHEX(MD5('x.onion')))")
+    if compares:
+        old.execute("INSERT INTO forum_maps (host, software, rules, run_id, approved_by, approved_at) VALUES ('a.test', 'other', '{}', 1, 50, NOW())")
+    assert old.apply(lambda name: name < '014') == [REMOVED] and old.apply(lambda name: name < '014') == []
+    assert new_settings(old) == (1, 1, int(compares), 0) and visible(old) == [1, 2]
+    old.execute('SELECT source FROM blocked_hosts')
+    assert old.fetchall() == [{'source': 1}]
+    old.execute("INSERT INTO removed_pages (session_id, state, reason, hidden_at) VALUES (1, 'hidden', 'report', NOW()), (2, 'kept', 'report', NOW())")
+    assert visible(old) == [2]
+
+    # Applied again after an administrator decided otherwise
+    old.execute('UPDATE install_settings SET account_comparison = 0, require_blocklist = 0, page_links_filled = 1')
+    old.execute('DELETE FROM schema_migrations WHERE name = %s', (REMOVED,))
+    assert old.apply(lambda name: name < '014') == [REMOVED]
+    assert new_settings(old) == (0, 1, 0, 1) and visible(old) == [2]
+
+
+def test_removed_pages_on_an_empty_database_and_back(old):
+    import re
+    assert old.apply(lambda name: name < '014')[-1] == REMOVED
+    assert new_settings(old) == (1, 1, 0, 0)
+    comment = re.search(r'Rollback: (.*?)\n-- \(', (MIGRATIONS / REMOVED).read_text(encoding='utf-8'), re.S)[1].replace('\n--', ' ')
+    for statement in filter(str.strip, comment.split(';')):
+        old.execute(statement)
+    old.execute("""SELECT TABLE_NAME AS name FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE()
+                   AND TABLE_NAME IN ('removed_pages', 'run_pages', 'case_item_pages', 'visible_sessions')""")
+    assert old.fetchall() == ()
+    old.execute('DELETE FROM schema_migrations WHERE name = %s', (REMOVED,))
+    assert old.apply(lambda name: name < '014') == [REMOVED]
+
+
+def test_the_view_has_every_column(old):
+    """A later migration that adds a column to scraping_sessions must create the view again"""
+    old.apply(lambda name: True)
+    old.execute("""SELECT COLUMN_NAME AS name, TABLE_NAME AS part FROM information_schema.COLUMNS
+                   WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME IN ('scraping_sessions', 'visible_sessions')""")
+    columns = {}
+    for row in old.fetchall():
+        columns.setdefault(row['part'], set()).add(row['name'])
+    assert columns['visible_sessions'] == columns['scraping_sessions']
+
+
+def test_the_rights_of_a_normal_installation_are_enough(old, monkeypatch):
+    """setup-local.ps1 and the MariaDB image give their user all rights on this one database, and nothing else"""
+    import pymysql
+    name = Config.DB_NAME
+    old.execute("DROP USER IF EXISTS 'fs_test'@'%'")
+    old.execute("CREATE USER 'fs_test'@'%' IDENTIFIED BY 'invented'")
+    old.execute(f"GRANT ALL PRIVILEGES ON `{name}`.* TO 'fs_test'@'%'")
+    try:
+        monkeypatch.setattr(Config, 'DB_USER', 'fs_test')
+        monkeypatch.setattr(Config, 'DB_PASSWORD', 'invented')
+        assert old.apply(lambda n: True)[-1] == REMOVED
+        old.execute('DELETE FROM schema_migrations WHERE name = %s', (REMOVED,))
+        assert old.apply(lambda n: True) == [REMOVED]  # CREATE OR REPLACE needs DROP as well
+        conn = pymysql.connect(host='127.0.0.1', port=Config.DB_PORT, user='fs_test', password='invented', database=name, autocommit=True)
+        with conn.cursor() as cursor:
+            cursor.execute('SELECT COUNT(*) FROM visible_sessions')
+            assert cursor.fetchone() == (0,)
+        conn.close()
+    finally:
+        old.execute("DROP USER 'fs_test'@'%'")

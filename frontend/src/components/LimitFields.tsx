@@ -15,7 +15,7 @@ type Props = {
 export default function LimitFields({ drafts, onChange, defaults, ceiling }: Props) {
   return (
     <div className="space-y-4">
-      <div className="grid gap-4 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         {LIMIT_NAMES.map(name => (
           <Field key={name} name={name} draft={drafts[name]} onChange={draft => onChange({ ...drafts, [name]: draft })}
             standard={defaults === undefined ? undefined : defaults ? `Default (${valueText(defaults[name])})` : 'Default'}
@@ -28,8 +28,6 @@ export default function LimitFields({ drafts, onChange, defaults, ceiling }: Pro
           {LIMITS.active_scrapes.label}: never more than {ceiling ?? 'the server allows'}, also if a higher number or “unlimited” is chosen.
           Only the operator of the server can raise this.
         </li>
-        <li>Administrators have limits too, but can change their own at any time.</li>
-        <li>A lower limit stops nothing that already waits or runs. It only refuses new work.</li>
       </ul>
     </div>
   )

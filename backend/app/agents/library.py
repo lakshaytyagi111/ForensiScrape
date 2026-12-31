@@ -27,8 +27,8 @@ class Library:
 
     def __init__(self, user_id):
         rows = query(
-            """SELECT id FROM scraping_sessions WHERE user_id = %s
-               UNION SELECT session_id FROM scrape_jobs WHERE user_id = %s AND status = 'done' AND session_id IS NOT NULL
+            """SELECT id FROM visible_sessions WHERE user_id = %s
+               UNION SELECT s.id FROM scrape_jobs j JOIN visible_sessions s ON s.id = j.session_id WHERE j.user_id = %s AND j.status = 'done'
                ORDER BY id DESC LIMIT %s""", (user_id, user_id, MAX_PAGES))
         self.ids = frozenset(row['id'] for row in rows)
         self._in = tuple(self.ids) or (0,)  # "IN ()" is not valid SQL
@@ -36,7 +36,7 @@ class Library:
     @cached_property
     def pages(self):
         """{id: {id, final_url, host, title, status_code, scraped_at}}, newest first"""
-        rows = query('SELECT id, final_url, title, status_code, scraped_at FROM scraping_sessions WHERE id IN %s ORDER BY id DESC', (self._in,))
+        rows = query('SELECT id, final_url, title, status_code, scraped_at FROM visible_sessions WHERE id IN %s ORDER BY id DESC', (self._in,))
         terms = stop_terms()
         return {r['id']: {**r, 'host': _host(r['final_url'])} for r in rows if not has_stop_term(terms, r['title'])}
 
@@ -95,7 +95,7 @@ class Library:
         ids = [p['id'] for p in self.addresses()]
         ranked = []
         for start in range(0, len(ids), 100):
-            rows = query('SELECT id, soup_data FROM scraping_sessions WHERE id IN %s AND soup_data IS NOT NULL', (tuple(ids[start:start + 100]),))
+            rows = query('SELECT id, soup_data FROM visible_sessions WHERE id IN %s AND soup_data IS NOT NULL', (tuple(ids[start:start + 100]),))
             # A quick look at the raw HTML first; only the best are parsed
             ranked += in_thread(_count_words, rows, words, phrase)
         found = []
@@ -164,15 +164,20 @@ class Library:
     def related(self, session_id):
         """
         Other sites of this user that look like the page, share contact details, or are named as its own
-        onion address. None if the page is not theirs.
+        onion address. None if the page is not theirs. `named_on`: the pages with that onion address.
         """
         if session_id not in self.pages:
             return None
         found = FingerprintModel.find_related(session_id, among=self._in)
         host = self.pages[session_id]['host']
-        named = {r['value'] for r in self.values_on(self.hosts[host], ['own_onion'])}
-        naming = {self.pages[r['id']]['host'] for r in self.find_value(host) if r['kind'] == 'own_onion' and r['value'] == host}
-        return [{'session_id': self.hosts[h][0], 'host': h} for h in sorted((named | naming) & self.hosts.keys() - {host})], found
+        named = defaultdict(set)
+        for r in self.values_on(self.hosts[host], ['own_onion']):
+            named[r['value']].add(r['id'])
+        for r in self.find_value(host):
+            if r['kind'] == 'own_onion' and r['value'] == host and r['id'] in self.pages:
+                named[self.pages[r['id']]['host']].add(r['id'])
+        return [{'session_id': self.hosts[h][0], 'host': h, 'named_on': named[h]}
+                for h in sorted(named.keys() & self.hosts.keys() - {host})], found
 
     def rare_headers(self, session_id):
         """[(header, value, other hosts)] for response headers that only few of the user's sites send. Needs 10 sites."""
@@ -190,11 +195,12 @@ class Library:
         return [(name, value, sorted(hosts - {host})) for (name, value), hosts in sent.items() if host in hosts and 2 <= len(hosts) <= few + 1]
 
     def titles(self, host):
-        """[(title, number of pages)], that of the front page first"""
+        """[(title, number of pages, newest page with it)], that of the front page first"""
         ids = self.hosts.get(host, ())
         front = next((self.pages[i]['title'] for i in ids if urlsplit(self.pages[i]['final_url']).path in ('', '/')), None)
         counts = Counter(self.pages[i]['title'] or 'no title' for i in ids)
-        return sorted(counts.items(), key=lambda t: (t[0] != front, -t[1]))
+        newest = {self.pages[i]['title'] or 'no title': i for i in reversed(ids)}
+        return sorted(((t, n, newest[t]) for t, n in counts.items()), key=lambda t: (t[0] != front, -t[1]))
 
     def describe(self, ids):
         """{id: address and title}, to link quotes to their page"""

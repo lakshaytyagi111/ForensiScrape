@@ -36,7 +36,7 @@ def stop_terms():
 
 def load_soup(session_id):
     """(address, page without hidden parts), or None if it is missing, unreadable, or has a stop term in a headline"""
-    rows = query('SELECT final_url, title, soup_data FROM scraping_sessions WHERE id = %s AND soup_data IS NOT NULL', (session_id,))
+    rows = query('SELECT final_url, title, soup_data FROM visible_sessions WHERE id = %s AND soup_data IS NOT NULL', (session_id,))
     if not rows:
         return None
     terms = stop_terms()
@@ -61,5 +61,5 @@ def text_of(soup):
 def pages_of(host, limit):
     """Ids of the newest saved version of each page of a host"""
     return [row['id'] for row in query(
-        """SELECT MAX(c.session_id) AS id FROM page_captures c JOIN scraping_sessions s ON s.id = c.session_id
+        """SELECT MAX(c.session_id) AS id FROM page_captures c JOIN visible_sessions s ON s.id = c.session_id
            WHERE c.host = %s GROUP BY s.final_url ORDER BY id DESC LIMIT %s""", (host, limit))]

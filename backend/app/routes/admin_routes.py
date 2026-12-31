@@ -5,8 +5,8 @@ from app.errors import ScrapeFailed
 from app.middlewares.auth_required import admin_required
 from app.models.crawl_model import STATUSES, CrawlModel
 from app.models.job_model import JobModel
-from app.services.crawler import crawler
-from app.utils.blocklist import blocklist
+from app.services.crawler import crawler, in_thread
+from app.utils.blocklist import blocklist, read_list
 from app.utils.crawl_rules import host_of
 from app.utils.url_utils import normalise_url
 
@@ -87,6 +87,18 @@ def update_blocklist():
     """Download the public list of abuse sites. GET /admin/crawler shows the progress."""
     blocklist.update_later(session['user_id'])
     return ok(blocklist.status(), 202)
+
+
+@admin_bp.route('/admin/crawler/blocklist/upload', methods=['POST'])
+@admin_required
+def upload_blocklist():
+    """{"text": "..."}: one MD5 of a host per line. Replaces the list uploaded before, not the downloaded one"""
+    try:
+        hashes = in_thread(read_list, body().get('text'))
+    except ValueError as e:
+        raise Invalid(str(e)) from None
+    blocklist.upload(session['user_id'], hashes)
+    return ok(blocklist.status())
 
 
 @admin_bp.route('/admin/crawler', methods=['PUT'])

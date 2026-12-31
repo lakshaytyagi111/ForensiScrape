@@ -43,7 +43,7 @@ type SavedPage = {
     final_url: string;
     content_summary: ContentSummary | null;
     // Only pages saved while the Gemini analysis was in use have one
-    gemini_analysis: { summary?: string; threat_score?: number } | null;
+    gemini_analysis: { summary?: string } | null;
   };
   images: { alt_text: string | null; image_url: string }[];
   urls: Link[];
@@ -149,11 +149,9 @@ export default function ScrappedData() {
       {analysis?.summary && (
         <Card>
           <CardContent className="p-5 space-y-3">
-            <h2 className="text-lg font-semibold text-danger">
-              AI Threat Analysis
-            </h2>
+            <h2 className="text-lg font-semibold">Old summary by a language model</h2>
+            <p className="text-sm text-muted-foreground">A lead, not a finding. It was not checked.</p>
             <p className="text-sm">{analysis.summary}</p>
-            {analysis.threat_score !== undefined && <p><strong>Threat Score:</strong> {analysis.threat_score} / 10</p>}
           </CardContent>
         </Card>
       )}

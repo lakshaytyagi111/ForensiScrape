@@ -5,6 +5,8 @@ from app.agents.context import AgentFailed
 from app.agents.registry import AGENTS
 from app.db_pool import get_db_connection, transaction
 from app.models.log_model import LogModel
+from app.models.removal_model import REMOVED, RemovalModel
+from app.utils.blocklist import blocklist
 
 LEASE_MINUTES = 10
 MAX_ATTEMPTS = 2
@@ -43,14 +45,18 @@ class AgentModel:
                 """UPDATE agent_runs SET status = 'running', attempts = attempts + 1, claim_token = %s, model = %s,
                        lease_until = NOW() + INTERVAL %s MINUTE WHERE id = %s""",
                 (run['claim_token'], run['model'], LEASE_MINUTES, run['id']))
+            cursor.execute('DELETE FROM run_pages WHERE run_id = %s', (run['id'],))  # of an attempt that was interrupted
             if not run['chat_id']:
                 cursor.execute('UPDATE agent_settings SET runs_today = IF(%s, runs_today, 0) + 1, runs_day = CURDATE() WHERE id = 1',
                                (settings['is_today'],))
             return run
 
     @staticmethod
-    def still_wanted(run, steps):
-        """Asked before every model call. Also extends the claim and saves the steps, so that a chat can show them."""
+    def still_wanted(run, steps, pages=()):
+        """
+        Asked before every model call. Also extends the claim and saves the steps, so that a chat can show them, with the pages
+        they came from. Raises AgentFailed if one of those was removed meanwhile.
+        """
         with transaction() as conn, conn.cursor() as cursor:
             cursor.execute("""SELECT r.id FROM agent_runs r JOIN agent_settings s ON s.id = 1 AND s.enabled = 1
                               WHERE r.claim_token = %s AND r.status = 'running' FOR UPDATE""", (run['claim_token'],))
@@ -58,20 +64,29 @@ class AgentModel:
                 return False
             cursor.execute('UPDATE agent_runs SET lease_until = NOW() + INTERVAL %s MINUTE, steps = %s WHERE id = %s',
                            (LEASE_MINUTES, json.dumps(steps), run['id']))
-            return True
+            _add_pages(cursor, run['id'], pages)
+            removed = RemovalModel.any_removed(cursor, pages)
+        if removed:
+            raise AgentFailed(REMOVED)
+        return True
 
     @staticmethod
     def finish(run, context, output=None, error=None):
         """Save the proposal or the reason why there is none. Ignored if the task was cancelled meanwhile."""
-        days = AGENTS[run['agent']].keep_days
-        with get_db_connection() as conn, conn.cursor() as cursor:
+        days, steps, pages = AGENTS[run['agent']].keep_days, context.steps if context else [], context.used if context else ()
+        with transaction() as conn, conn.cursor() as cursor:
+            if not cursor.execute("SELECT id FROM agent_runs WHERE claim_token = %s AND status = 'running' FOR UPDATE", (run['claim_token'],)):
+                return
+            _add_pages(cursor, run['id'], pages)  # one removed from now on is found through this
+            if RemovalModel.any_removed(cursor, pages):
+                output, error, steps = None, REMOVED, []
             cursor.execute(
                 """UPDATE agent_runs SET status = %s, claim_token = NULL, lease_until = NULL, finished_at = NOW(),
                        output = %s, error = LEFT(%s, 500), steps = %s, tokens_in = %s, tokens_out = %s, prompt_version = %s,
                        expires_at = NOW() + INTERVAL %s DAY
                    WHERE claim_token = %s AND status = 'running'""",
                 (('answered' if run['agent'] == 'investigator' else 'proposed') if output else 'failed', json.dumps(output) if output else None, error,
-                 json.dumps(context.steps if context else []), context.tokens_in if context else 0,
+                 json.dumps(steps), context.tokens_in if context else 0,
                  context.tokens_out if context else 0, context.version if context else None, days, run['claim_token']))
 
     @staticmethod
@@ -157,13 +172,16 @@ class AgentModel:
             if not run:
                 return False
             if approve:
+                if RemovalModel.affected_runs(cursor, [run_id]):
+                    raise AgentFailed(REMOVED + '. It can only be rejected')
                 run.update(input=json.loads(run['input']), output=json.loads(run['output']))
                 AGENTS[run['agent']].module.approve(cursor, user_id, run)
             cursor.execute('UPDATE agent_runs SET status = %s, decided_by = %s, decided_at = NOW(), decision_note = %s WHERE id = %s',
                            ('approved' if approve else 'rejected', user_id, note, run_id))
             # The number only: the subject of a task from a chat is private
             LogModel.add(cursor, user_id, 'agents', f"{'Approved' if approve else 'Rejected'} task {run_id} ({run['agent']})")
-            return True
+        blocklist.forget()  # the approval may have blocked a site
+        return True
 
     @staticmethod
     def cancel(user_id, run_id):
@@ -202,8 +220,10 @@ class AgentModel:
                    WHERE r.chat_id IS NULL AND r.status IN %s AND (%s IS NULL OR r.id < %s) ORDER BY r.id DESC LIMIT %s""",
                 (statuses, before, before, limit))
             rows = list(cursor.fetchall())
+            removed = RemovalModel.affected_runs(cursor, [row['id'] for row in rows])
         for row in rows:
             row['output'] = json.loads(row['output']) if row['output'] else None
+            without_removed(row, removed)
         return rows
 
     @staticmethod
@@ -217,7 +237,22 @@ class AgentModel:
                    FROM agent_runs r LEFT JOIN users d ON d.id = r.decided_by 
                    WHERE r.id = %s AND (r.chat_id IS NULL OR r.requested_by = %s)""", (run_id, user_id))
             run = cursor.fetchone()
+            removed = RemovalModel.affected_runs(cursor, [run_id])
         if run:
             for name in ('input', 'steps', 'output'):
                 run[name] = json.loads(run[name]) if run[name] else None
+            without_removed(run, removed)
         return run
+
+
+def _add_pages(cursor, run_id, pages):
+    cursor.executemany('INSERT IGNORE INTO run_pages (run_id, session_id) VALUES (%s, %s)', [(run_id, page) for page in sorted(pages)])
+
+
+def without_removed(row, removed):
+    """Nothing of an agent task whose id is in `removed` may be shown, except that it existed. Sets row['removed']"""
+    row['removed'] = row['id'] in removed
+    if row['removed']:
+        row.update(output=None, error=REMOVED)
+        if 'steps' in row:
+            row['steps'] = []

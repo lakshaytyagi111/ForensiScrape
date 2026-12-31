@@ -16,6 +16,21 @@ class TorUnavailable(ScrapeFailed):
         super().__init__(message, retry=True)
 
 
+class ScrapeRefused(ScrapeFailed):
+    """Not allowed in this installation, whatever the site would answer. The code is for the browser"""
+
+    def __init__(self, message, code):
+        super().__init__(message)
+        self.code = code
+
+
+class PageRemoved(ScrapeRefused):
+    """A person reported or hid this page, so it may not come back"""
+
+    def __init__(self):
+        super().__init__('This page was removed here, so it is not saved again. An administrator can restore it', 'removed')
+
+
 class DatabaseUnavailable(RuntimeError):
     """No usable database connection"""
 

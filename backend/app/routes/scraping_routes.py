@@ -3,14 +3,16 @@ import pymysql
 from flask import Blueprint, jsonify, request, session
 from flask_socketio import disconnect, join_room
 
-from app.errors import DatabaseUnavailable, ScrapeFailed
+from app.errors import DatabaseUnavailable, PageRemoved, ScrapeFailed, ScrapeRefused
 from app.extensions import socketio
 from app.middlewares.auth_required import load_user, login_required
 from app.models.fingerprint_model import FingerprintModel
 from app.models.gemini_model import GeminiKeyModel
 from app.models.job_model import JobModel
+from app.models.removal_model import RemovalModel
 from app.models.site_model import SiteModel
 from app.services.scrape_worker import job_room, scrape_worker
+from app.utils.blocklist import blocklist
 from app.utils.url_utils import normalise_url
 
 scrap_bp = Blueprint('scrapper', __name__)
@@ -62,7 +64,10 @@ def create_job():
 
     try:
         url = normalise_url(data.get('url'))
+        blocklist.refuse(url)  # the worker asks again; this only tells the user now
         job_id = JobModel.create(session['user_id'], url, data.get('force_refresh') is True)
+    except ScrapeRefused as e:
+        return jsonify({'success': False, 'error': str(e), 'code': e.code}), 403
     except ScrapeFailed as e:
         return jsonify({'success': False, 'error': str(e)}), 400
 
@@ -85,6 +90,8 @@ def job_result(job_id):
     job = JobModel.get(job_id, session['user_id'])
     saved = SiteModel.get_session(job['session_id']) if job and job['status'] == 'done' else None
     if not saved:
+        if job and job['session_id'] and RemovalModel.is_removed(job['session_id']):
+            return jsonify({'success': False, 'error': 'This page was removed', 'code': PageRemoved().code}), 404
         return jsonify({'success': False, 'error': 'No result for this scrape'}), 404
 
     page = saved['session_data']
@@ -96,7 +103,11 @@ def job_result(job_id):
     def mails(kind):
         return [e['email'] for e in saved['emails'] if e['email_type'] == kind]
 
+    capture = FingerprintModel.get_capture(page['id'])
     return jsonify({'success': True, 'data': {
+        'session_id': page['id'],
+        'final_url': page['final_url'],
+        'fetched_at': capture['fetched_at'] if capture else page['scraped_at'],
         'html_content': {
             'title': page['title'],
             'redirects': [{'url': r['redirect_url']} for r in saved['redirects']],

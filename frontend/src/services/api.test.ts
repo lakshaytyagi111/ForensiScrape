@@ -4,6 +4,7 @@ import api, { ApiError, listen } from './api'
 const fetch = vi.fn()
 const seen = { unauthorized: vi.fn(), updating: vi.fn() }
 const answer = (status: number, body: unknown) => () => Promise.resolve(new Response(JSON.stringify(body), { status }))
+const NOW = { message: 'Being updated', failed: false }
 const UPDATING = answer(503, { success: false, error: 'Being updated', code: 'updating' })
 let stop: () => void
 
@@ -23,13 +24,22 @@ it('waits for the end of an update and then sends the same request again', async
   fetch.mockImplementationOnce(UPDATING).mockImplementationOnce(UPDATING).mockImplementationOnce(answer(201, { data: 1 }))
   const result = api.post('/api/x', { a: 1 })
   await vi.advanceTimersByTimeAsync(0)
-  expect(seen.updating).toHaveBeenLastCalledWith('Being updated')
+  expect(seen.updating).toHaveBeenLastCalledWith(NOW)
   await vi.advanceTimersByTimeAsync(6000)
   expect(await result).toEqual({ data: 1 })
   expect(fetch).toHaveBeenCalledTimes(3)
   expect(fetch.mock.calls[2][1].body).toBe('{"a":1}')
   expect(seen.updating).toHaveBeenLastCalledWith(null)
   expect(seen.unauthorized).not.toHaveBeenCalled()
+})
+
+it('says when an update has failed, and still goes on once it is repaired', async () => {
+  fetch.mockImplementationOnce(answer(503, { error: 'Failed', code: 'updating', failed: true })).mockImplementationOnce(answer(200, { data: 1 }))
+  const result = api.get('/api/x')
+  await vi.advanceTimersByTimeAsync(0)
+  expect(seen.updating).toHaveBeenLastCalledWith({ message: 'Failed', failed: true })
+  await vi.advanceTimersByTimeAsync(3000)
+  expect(await result).toEqual({ data: 1 })
 })
 
 it('does not repeat after another 503: the change may have been made', async () => {

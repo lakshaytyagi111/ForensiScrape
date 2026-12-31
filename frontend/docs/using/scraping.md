@@ -24,6 +24,10 @@ An administrator decides how much each user may scrape. Unless they changed it, 
 
 ## What you get
 
+At the end you see the number of the saved page, its final address and the time it was fetched. **Open the saved page** leads to the hash, related sites and
+more; **Save to case** keeps it in a [case](cases.md). For an earlier copy the app says from when it is, and that the site was not opened now.
+
+
 | Block | Content |
 |---|---|
 | HTML Content | Title, redirects, and the page source as text. Of a long source the first 100,000 characters are shown until you press **Show all** |

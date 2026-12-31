@@ -15,7 +15,8 @@ On Windows the log files are in `backend\.local\logs`. The file that ends in `.e
 | `There is a database in … but no .env` or `There is a .env, but no database` | They belong together. Put back the missing one from your [backup](../admin/maintenance.md) |
 | The app still runs after its window was closed | Run `stop.cmd` |
 | `Tor: False` for more than a minute | Your network may block Tor. Test with Tor Browser |
-| *ForensiScrape is being updated* | The database is changed to a new version. The page continues by itself. If it says that this failed, look at `backend.err.log` |
+| *ForensiScrape is being updated* | The database is changed to a new version. The page continues by itself |
+| *The update did not finish* | Do not delete anything. Look at the last lines of `backend\.local\logs\backend.err.log`, or tell the operator |
 | *Cannot reach the server* | The backend is still starting or has stopped. Look at its window and `backend.err.log` |
 
 ## Scraping

@@ -7,9 +7,10 @@ import gevent
 import pymysql
 
 from app.config import Config
-from app.errors import DatabaseUnavailable, ScrapeFailed, TorUnavailable
-from app.models.crawl_model import CrawlModel
+from app.errors import DatabaseUnavailable, PageRemoved, ScrapeFailed, ScrapeRefused, TorUnavailable
+from app.models.crawl_model import PAGE_REMOVED, CrawlModel
 from app.models.job_model import ClaimLost
+from app.models.removal_model import RemovalModel
 from app.services.scrape_worker import SAVE_ATTEMPTS, analyse, scrape_worker
 from app.utils.crawl_rules import Robots, has_stop_term, host_of, onion_site, page_to_crawl
 from app.utils.embedded import remove_embedded
@@ -160,8 +161,17 @@ class Crawler:
                 CrawlModel.skip_page(row, f'Another address or language of {known}'[:255])
             elif not robots.allows(row['url']):
                 CrawlModel.skip_page(row, 'Not allowed by robots.txt')
+            elif Crawler._is_removed(row['url']):
+                CrawlModel.skip_page(row, PAGE_REMOVED)
             else:
                 return row, robots
+
+    @staticmethod
+    def _is_removed(url):
+        try:
+            RemovalModel.refuse_address(url)
+        except PageRemoved:
+            return True
 
     def _fetch_page(self, site, row, robots):
         started = time.monotonic()
@@ -184,7 +194,13 @@ class Crawler:
             return CrawlModel.block(site, 'A stop term was found. The page was not saved')
 
         links, sites = in_thread(sort_links, site, robots, page.urls)
-        self._save(site, row, page, self._delay(site, robots, took), links, sites)
+        delay = self._delay(site, robots, took)
+        try:
+            self._save(site, row, page, delay, links, sites)
+        except PageRemoved:
+            CrawlModel.page_removed(site, row, delay)
+        except ScrapeRefused as e:  # its site was blocked during the request
+            self._site_trouble(site, row, e, robots)
 
     @staticmethod
     def _save(*args):

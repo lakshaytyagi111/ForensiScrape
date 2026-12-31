@@ -4,7 +4,6 @@ import ErrorPage from './ErrorPage'
 import { isValidEmail } from '../services/utils'
 import { Card, CardContent } from '../components/ui/card'
 import { Button } from '../components/ui/button'
-import { Input } from '../components/ui/input'
 import ChangePassword from '../components/ChangePassword'
 import LimitUsage from '../components/LimitUsage'
 import TextField from '../components/TextField'
@@ -12,29 +11,24 @@ import { LIMIT_NAMES } from '../services/limits'
 import {
   User,
   Mail,
-  KeyRound,
-  Eye,
-  EyeOff,
   type LucideIcon,
 } from 'lucide-react'
 
 type UserProfile = {
   username: string
   email: string | null
-  geminiApiKey?: { key_preview?: string } | null
+  geminiApiKey?: object | null
 }
 
 export default function Profile() {
   const [user, setUser] = useState<UserProfile | null>(null)
   const [editing, setEditing] = useState(false)
-  const [showKey, setShowKey] = useState(false)
   const [failure, setFailure] = useState<unknown>(null)
   const [msg, setMsg] = useState<string | null>(null)
 
   const [form, setForm] = useState({
     username: '',
     email: '',
-    apikey: '',
   })
 
   const [errors, setErrors] = useState<Record<string, string>>({})
@@ -48,7 +42,6 @@ export default function Profile() {
         setForm({
           username: d?.username || '',
           email: d?.email || '',
-          apikey: '',
         })
       })
       .catch(setFailure)
@@ -67,11 +60,9 @@ export default function Profile() {
     setEditing(false)
     setErrors({})
     setMsg(null)
-    setShowKey(false)
     setForm({
       username: user.username,
       email: user.email || '',
-      apikey: '',
     })
   }
 
@@ -92,13 +83,10 @@ export default function Profile() {
       await api.put('/api/profile', {
         username: form.username,
         email: form.email,
-        apikey: form.apikey,
       })
 
       setMsg('Profile updated successfully')
       setEditing(false)
-      setShowKey(false)
-      setForm(f => ({ ...f, apikey: '' }))
 
       const fresh = await api.get('/api/profile')
       setUser(fresh?.data || fresh)
@@ -145,12 +133,9 @@ export default function Profile() {
                   label="Email"
                   value={user.email || '—'}
                 />
-                <InfoRow
-                  icon={KeyRound}
-                  label="Gemini API Key"
-                  value={user.geminiApiKey?.key_preview || '—'}
-                  mono
-                />
+                {user.geminiApiKey && (
+                  <p className="text-sm text-muted-foreground">A Gemini key from an older version is stored. It is not used.</p>
+                )}
 
                 <Button onClick={startEdit}>
                   Edit Profile
@@ -183,51 +168,6 @@ export default function Profile() {
                     setForm({ ...form, email: v })
                   }
                 />
-
-                {/* Gemini API Key */}
-                <div className="space-y-1">
-                  <label className="text-sm font-medium">
-                    Gemini API Key
-                  </label>
-                  <div className="flex gap-2">
-                    <Input
-                      type={showKey ? 'text' : 'password'}
-                      value={form.apikey}
-                      autoComplete="off"
-                      placeholder={
-                        user.geminiApiKey?.key_preview
-                          ? 'Leave blank to keep your saved key'
-                          : 'Enter your Gemini API key'
-                      }
-                      onChange={e =>
-                        setForm({
-                          ...form,
-                          apikey: e.target.value,
-                        })
-                      }
-                      className="font-mono"
-                    />
-
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      onClick={() =>
-                        setShowKey(v => !v)
-                      }
-                    >
-                      {showKey ? (
-                        <EyeOff className="h-4 w-4" />
-                      ) : (
-                        <Eye className="h-4 w-4" />
-                      )}
-                    </Button>
-                  </div>
-                  {errors.apikey && (
-                    <p className="text-xs text-danger">
-                      {errors.apikey}
-                    </p>
-                  )}
-                </div>
 
                 {/* Actions */}
                 <div className="flex gap-2">
@@ -268,12 +208,10 @@ function InfoRow({
   icon: Icon,
   label,
   value,
-  mono,
 }: {
   icon: LucideIcon
   label: string
   value: string
-  mono?: boolean
 }) {
   return (
     <div className="flex items-start gap-3">
@@ -282,11 +220,7 @@ function InfoRow({
         <p className="text-xs text-muted-foreground">
           {label}
         </p>
-        <p
-          className={`text-sm ${
-            mono ? 'font-mono' : ''
-          }`}
-        >
+        <p className="text-sm">
           {value}
         </p>
       </div>

@@ -66,7 +66,7 @@ def _actions(library, answer):
     said = ' '.join([answer['answer'], *(f"{f['claim']} {f['quote']}" for f in answer['findings'])])
     actions = []
     for host in dict.fromkeys(ONION.findall(said.lower())):
-        if host not in library.hosts and not blocklist.has(host):
+        if host not in library.hosts and not blocklist.reason(host):
             actions.append({'type': 'scrape', 'value': f'http://{host}/'})
     for name in dict.fromkeys(_identifiers(said)):
         if not name.endswith('.onion') and any(r['kind'] in CONTACTS for r in library.find_value(name)):

@@ -29,7 +29,9 @@ export default function Setup(props: Props) {
         <CardContent className="space-y-4 p-6 text-sm">
           <h1 className="text-2xl font-semibold">Choose a password</h1>
           {token ? <Choose key={token} token={token} {...props} /> : (
-            <Problem>Open the setup link you were given again. To keep it safe, this page does not remember it after a reload.</Problem>
+            <Problem>Open the setup link you were given again. To keep it safe, this page does not remember it after a reload.{' '}
+              No link any more? Ask the person who gave it to you. If you installed the app yourself, start it again: it shows a new link while
+              nobody has a password.</Problem>
           )}
         </CardContent>
       </Card>
@@ -109,8 +111,8 @@ function Choose({ token, user, onLoggedOut }: Props & { token: string }) {
       <TextField label="Repeat the password" type="password" required autoComplete="new-password" value={confirm} onChange={setConfirm} />
       {error && <p role="alert" className="text-danger">{error}</p>}
       <p className="text-xs text-muted-foreground">
-        Please read the <AppLink className="underline" href="/policy">acceptable use policy</AppLink> and
-        the <AppLink className="underline" href="/privacy">privacy page</AppLink> first. Back brings you here again.
+        Please read the <a className="underline" href="/policy" target="_blank" rel="noopener">acceptable use policy</a> and
+        the <a className="underline" href="/privacy" target="_blank" rel="noopener">privacy page</a> first. Both open in a new tab.
       </p>
       <Button type="submit" className="w-full" aria-disabled={busy}>{busy ? 'Saving…' : 'Save password'}</Button>
     </form>

@@ -213,6 +213,7 @@ def test_problems_of_the_system_are_for_administrators(admin, client, db):
     db.execute("""INSERT INTO crawl_sites (host, start_url, status, status_reason, created_at) VALUES
                   ('a.test', 'http://a.test/', 'paused', 'Paused after 10 failures in a row', NOW()), ('b.test', 'http://b.test/', 'paused', NULL, NOW()),
                   ('c.test', 'http://c.test/', 'approved', 'Paused after 10 failures in a row', NOW())""")
+    db.execute("INSERT INTO blocked_hosts (host_md5) VALUES (UNHEX(MD5('x.onion')))")  # else that is a problem too
     orchestrator.problem = 'Ollama does not answer'
     assert keys(admin) == ['crawler_paused']  # the agents are switched off
     db.execute('UPDATE agent_settings SET enabled = 1')

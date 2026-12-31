@@ -1,12 +1,15 @@
 import { useState } from "react";
+import AppLink from "../components/AppLink";
 import LimitUsage from "../components/LimitUsage";
 import LongList from "../components/LongList";
 import LongText from "../components/LongText";
+import SaveToCase from "../components/SaveToCase";
+import { Button } from "../components/ui/button";
 import { useNewQuery } from "../hooks/useNewQuery";
 import { useScrapeJob, type ScrapeResult } from "../hooks/useScrapeJob";
 import { SCRAPE_LIMITS } from "../services/limits";
 
-type BlockType = keyof ScrapeResult;
+type BlockType = Exclude<keyof ScrapeResult, 'session_id' | 'final_url' | 'fetched_at'>;
 
 const BLOCKS: { type: BlockType; title: string; badge: string }[] = [
   { type: "html_content", title: "HTML Content", badge: "bg-blue-100 text-blue-800" },
@@ -15,6 +18,8 @@ const BLOCKS: { type: BlockType; title: string; badge: string }[] = [
   { type: "urls", title: "URLs Found", badge: "bg-cyan-100 text-cyan-800" },
   { type: "images_data", title: "Images Found", badge: "bg-purple-100 text-purple-800" },
 ];
+
+const time = (value: string) => new Date(value).toLocaleString();
 
 export default function Scrap() {
   const [url, setUrl] = useState(() => new URLSearchParams(window.location.search).get("url") ?? "");
@@ -229,6 +234,7 @@ export default function Scrap() {
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
+    if (job.busy) return;
     if (!url.trim()) {
       setFormError("Enter an address");
       return;
@@ -249,13 +255,13 @@ export default function Scrap() {
             onChange={e => setUrl(e.target.value)}
             placeholder="Enter target URL"
             aria-label="Target URL"
-            className="min-w-0 flex-1 rounded-md border px-3 py-2 bg-background"
+            className="min-w-0 flex-1 rounded-md border border-input px-3 py-2 bg-background"
           />
 
           <button
             type="submit"
-            disabled={job.busy}
-            className="rounded-md bg-primary text-primary-foreground px-4 py-2 hover:opacity-90 disabled:opacity-50 disabled:cursor-not-allowed"
+            aria-disabled={job.busy}
+            className="rounded-md bg-primary text-primary-foreground px-4 py-2 hover:opacity-90 aria-disabled:opacity-50 aria-disabled:cursor-not-allowed"
           >
             {job.busy ? "Processing…" : "Start"}
           </button>
@@ -270,6 +276,9 @@ export default function Scrap() {
           Scrape again even if a recent result exists
         </label>
         <LimitUsage names={SCRAPE_LIMITS} version={`${job.starting} ${job.busy}`} />
+        <p className="text-xs text-muted-foreground">
+          Saved pages are shared: other users of this installation can open them. Your chats and cases are not.
+        </p>
       </form>
 
       {error && (
@@ -278,22 +287,36 @@ export default function Scrap() {
         </div>
       )}
 
-      {job.busy && (
-        <div role="status" className="flex items-center gap-3 text-sm text-muted-foreground">
-          <div className="animate-spin w-4 h-4 border-2 border-current border-t-transparent rounded-full" />
-          {job.offline
-            ? "The app is not running, or this browser cannot reach it. Your scrape is not lost. Asking again…"
-            : job.message || "Waiting for the server…"}
-        </div>
-      )}
+      {/* Always there, or a screen reader would not say the end. The box below shows it to the others */}
+      <div role="status" className={job.busy ? "flex items-center gap-3 text-sm text-muted-foreground" : "sr-only"}>
+        {job.busy && (
+          <>
+            <div className="motion-safe:animate-spin w-4 h-4 border-2 border-current border-t-transparent rounded-full" />
+            {job.offline
+              ? "The app is not running, or this browser cannot reach it. Your scrape is not lost. Asking again…"
+              : job.message || "Waiting for the server…"}
+          </>
+        )}
+        {!job.busy && job.result && `Finished. Saved as page ${job.result.session_id}.`}
+      </div>
 
       {job.result && (
         <div className="space-y-3">
-          {job.reused && (
-            <p className="text-sm text-muted-foreground">
-              Loaded from an earlier scrape. Tick the box above to fetch the site again.
+          <div className="space-y-3 rounded-lg border bg-card p-4 text-sm shadow-sm">
+            <h2 className="text-lg font-semibold">Saved as page {job.result.session_id}</h2>
+            <p className="break-all">{job.result.final_url}</p>
+            <p className="text-muted-foreground">
+              {job.reused
+                ? `This is an earlier copy from ${time(job.result.fetched_at)}. The site was not opened now. To fetch it again, tick the box above and press Start.`
+                : `Fetched ${time(job.result.fetched_at)}`}
             </p>
-          )}
+            <div className="flex flex-wrap items-center gap-3">
+              <Button size="sm" asChild>
+                <AppLink href={`/scrap-detail/${job.result.session_id}/${encodeURIComponent(job.result.final_url)}`}>Open the saved page</AppLink>
+              </Button>
+              <SaveToCase key={job.result.session_id} item={{ session_id: job.result.session_id }} />
+            </div>
+          </div>
           {BLOCKS.map(({ type, title, badge }) => (
             <div key={type} className="rounded-lg border bg-card p-4 shadow-sm">
               <span className={`px-3 py-1 rounded-full text-xs font-semibold ${badge}`}>{title}</span>

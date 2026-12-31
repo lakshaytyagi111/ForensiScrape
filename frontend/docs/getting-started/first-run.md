@@ -32,7 +32,7 @@ On Linux it is `.venv/bin/python -m app.make_admin --link admin`.
 ## 3. Load the abuse list
 
 Open **Crawler** and press **Load the list from Ahmia**. It holds hashes of onion sites known for abuse material, which are then
-never opened. **Until you load it, nothing is blocked**, so do this before your first scrape. Load it again now and then to update it.
+never opened. **Until you load it, no onion site is opened**, so do this before your first scrape. The dashboard reminds you under *First steps*. Load it again now and then to update it.
 
 ## 4. Save your first page
 

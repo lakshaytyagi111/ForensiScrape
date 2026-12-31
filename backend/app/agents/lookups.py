@@ -2,7 +2,8 @@
 What the investigator can look up: (context, library, argument) -> text for the model.
 
 All of them read, only from the user's library, and none opens a website. Text of strangers goes through
-context.show(), which marks it as untrusted and remembers it, so that quotes can be checked.
+context.show(), which marks it as untrusted and remembers it, so that quotes can be checked. If its source is not a page
+number, context.use() names the pages it comes from: an answer disappears when one of them is removed.
 """
 import re
 from collections import Counter
@@ -79,6 +80,7 @@ def list_pages(context, library, argument):
     rows = library.addresses(words)
     if not rows:
         return 'No saved page has this in its title or address. Use `all` to list everything, or `search_pages` for words in the text.'
+    context.use(*(r['id'] for r in rows[:20]))
     lines = [f"Page {r['id']}: {r['title'] or 'no title'} | {r['final_url'][:110]} | saved {_day(r)}"
              + (f" | {r['versions']} versions" if r['versions'] > 1 else '') for r in rows[:20]]
     return f'{len(rows)} addresses match, the newest {len(lines)}:\n' + context.show('pages', '\n'.join(lines), RESULT_TOKENS)
@@ -89,13 +91,15 @@ def list_sites(context, library, argument):
     rows, onions = [], {}
     for r in library.values_on(library.ids, ['own_onion']):
         if r['id'] in library.pages:
-            onions.setdefault(library.pages[r['id']]['host'], r['value'])
+            onions.setdefault(library.pages[r['id']]['host'], r)
     for host, ids in library.hosts.items():
-        title = library.titles(host)[0][0]
+        title, _, titled = library.titles(host)[0]
         if all(w in f'{host} {title}'.lower() for w in words):
+            if len(rows) < 20:
+                context.use(ids[0], titled, *([onions[host]['id']] if host in onions else ()))
             rows.append(f"{host} | {len({library.pages[i]['final_url'] for i in ids})} pages | saved {_day(library.pages[ids[-1]])} to "
                         f"{_day(library.pages[ids[0]])} | {title[:60]} | newest is page {ids[0]}"
-                        + (f' | has an onion version: {onions[host]}' if host in onions else ''))
+                        + (f" | has an onion version: {onions[host]['value']}" if host in onions else ''))
     return f'{len(rows)} sites match, the newest {min(len(rows), 20)}:\n' + context.show('sites', '\n'.join(rows[:20]), RESULT_TOKENS) \
         if rows else 'No saved site matches.'
 
@@ -157,14 +161,22 @@ def site_overview(context, library, argument):
     ids = library.hosts[host]
     lines = [f"Site: {host}", f"{len({library.pages[i]['final_url'] for i in ids})} addresses in {len(ids)} saved versions, "
              f"from {_day(library.pages[ids[-1]])} to {_day(library.pages[ids[0]])}",
-             'Titles: ' + ', '.join(f'{t[:60]} ({n})' for t, n in library.titles(host)[:5])]
+             'Titles: ' + ', '.join(f'{t[:60]} ({n})' for t, n, _ in library.titles(host)[:5])]
+    context.use(ids[0], ids[-1], *(i for *_, i in library.titles(host)[:5]))
     seen = {}
     for row in library.values_on(ids, (*KINDS['all'], 'software')):
         seen.setdefault((row['kind'], row['value']), row)
+    context.use(*(r['id'] for r in list(seen.values())[:25]))
     lines += [f"{_name(r)} (page {r['id']})" for r in list(seen.values())[:25]]
-    out = Counter((urlsplit(link['url']).hostname or '') for link in library.links_from(ids[:200]))
+    out, linked_on = Counter(), {}
+    for link in library.links_from(ids[:200]):
+        other = urlsplit(link['url']).hostname or ''
+        out[other] += 1
+        linked_on.setdefault(other, link['id'])
+    linking = list(library.links_to(host).items())[:10]
+    context.use(*(linked_on[h] for h, _ in out.most_common(12)), *(i for _, i in linking))
     lines.append('Links to: ' + (', '.join(f"{h}{' (saved)' if h in library.hosts else ''}" for h, _ in out.most_common(12) if h) or 'no other site'))
-    lines.append('Your saved sites that link to it: ' + (', '.join(f'{h} (page {i})' for h, i in list(library.links_to(host).items())[:10]) or 'none'))
+    lines.append('Your saved sites that link to it: ' + (', '.join(f'{h} (page {i})' for h, i in linking) or 'none'))
     return context.show('site', '\n'.join(lines), RESULT_TOKENS)
 
 
@@ -192,6 +204,7 @@ def timeline(context, library, argument):
                 changes.append('the content changed')
             if changes:
                 events.append((_day(page), f"page {i} (before: page {before}): {'; '.join(changes)[:300]}"))
+        context.use(*ids)
         events += [(day, f'{n} address(es) saved for the first time') for day, n in new.items()]
         lines = [f'{day}: {what}' for day, what in sorted(events)]
         return f'Timeline of {host}, {len(lines)} events:\n' + context.show('timeline', '\n'.join(lines[-30:]), RESULT_TOKENS)
@@ -203,6 +216,7 @@ def timeline(context, library, argument):
     sites = {}
     for row in rows:
         sites.setdefault((library.pages[row['id']]['host'], _name(row)), []).append(row['id'])
+    context.use(*(i for ids in list(sites.values())[:25] for i in (ids[0], ids[-1])))
     lines = [f"{_day(library.pages[ids[0]])} to {_day(library.pages[ids[-1]])}: {what} on {host}, first page {ids[0]}, last page {ids[-1]}"
              for (host, what), ids in sites.items()]
     return 'First and last seen:\n' + context.show('timeline', '\n'.join(lines[:25]), RESULT_TOKENS)
@@ -227,6 +241,7 @@ def list_values(context, library, argument):
     if not kinds:
         raise Rejected('The argument must be one of: ' + ', '.join(KINDS))
     rows = library.values(kinds)
+    context.use(*(i for r in rows[:20] for pages in list(r['sites'].values())[:5] for i in pages[:3]))
     lines = [f"{_name(r)} | on {len(r['sites'])} site(s): " + ', '.join(
         f"{host} (page {', '.join(map(str, pages[:3]))})" for host, pages in list(r['sites'].items())[:5]) for r in rows[:20]]
     return f'{len(rows)} found, most shared first:\n' + context.show('values', '\n'.join(lines), RESULT_TOKENS) if lines else 'None were extracted.'
@@ -241,18 +256,22 @@ def related_sites(context, library, argument):
     session_id, named, best = ids[0], [], {}
     for i in ids:
         named, found = library.related(i)
+        context.use(i, *(p for r in named for p in (r['session_id'], *r['named_on'])))
         for r in found:
             key = (r['same_operator_hints'] != {}, r['similarity'])
             if r['host'] not in best or key > best[r['host']][0]:
                 best[r['host']] = key, r
     found = [r for _, r in sorted(best.values(), key=lambda b: b[0], reverse=True)]
     lines = [f"Page {r['session_id']} on {r['host']}: strong: one of them names the other as its own onion address" for r in named]
+    context.use(*(r['session_id'] for r in found[:10]))
     for r in found[:10]:
         shared = [f"{NAMES.get(kind, kind)} {v}" for kind, values in r['same_operator_hints'].items() for v in values[:3]]
         strength = 'medium: same ' + ', '.join(shared) if shared else 'weak' if r['relation'] == 'same_template' else 'medium'
         lines.append(f"Page {r['session_id']} on {r['host']}: {strength}; {r['relation'].replace('_', ' ')}, {r['similarity']:.0%} alike"
                      + (f"; but different {', '.join(r['different_operator_hints'])}" if r['different_operator_hints'] else ''))
-    lines += [f"{', '.join(hosts)}: weak: same rare header {name}: {value[:80]}" for name, value, hosts in library.rare_headers(session_id)[:5]]
+    rare = library.rare_headers(session_id)[:5]
+    context.use(*(library.hosts[h][0] for *_, hosts in rare for h in hosts))
+    lines += [f"{', '.join(hosts)}: weak: same rare header {name}: {value[:80]}" for name, value, hosts in rare]
     return context.show('related', '\n'.join(lines), RESULT_TOKENS) if lines else 'No other saved site is related to it.'
 
 
@@ -277,6 +296,7 @@ def compare_pages(context, library, argument):
     now, before = ([' '.join(s.split()) for s in soup.stripped_strings] for _, soup in (new, old))
     added, removed = ([line for line in dict.fromkeys(a) if line not in set(b)][:15] for a, b in ((now, before), (before, now)))
     when = _day(library.pages[old_id])
+    context.use(new_id, old_id)
     if not added and not removed:
         return f'The text of page {new_id} is the same as that of page {old_id} from {when}.'
     return (f'Compared with page {old_id} from {when}.\nOnly in page {new_id}:\n'

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
 import { useLoad } from '../hooks/useLoad'
 import ErrorPage from '../pages/ErrorPage'
-import { loginState, QUESTIONS, ROLES } from '../services/accounts'
+import { isThisComputer, loginState, QUESTIONS, ROLES } from '../services/accounts'
 import type { Account } from '../services/accounts'
 import api, { ApiError } from '../services/api'
 import { changesOf, getSettings } from '../services/installSettings'
@@ -214,6 +214,13 @@ function AddUser({ onAdded }: { onAdded: (link: NewLink) => void }) {
               <h2 className="text-lg font-semibold">Add a user</h2>
               <p className="text-sm text-muted-foreground">You get a link for them. With it they choose their own password, which you never see.</p>
             </div>
+            {isThisComputer(window.location.hostname) && (
+              <p role="note" className="rounded-md border border-yellow-500 p-3 text-sm">
+                You use the app at <strong>{window.location.hostname}</strong>. A link made here opens only on this computer. For people at other
+                computers, ForensiScrape must run on a server they can reach.{' '}
+                <AppLink className="underline" href="/docs/getting-started/install-docker">How to install it on a server</AppLink>
+              </p>
+            )}
             <div className="grid gap-3 sm:grid-cols-2">
               <TextField label="New username" required maxLength={20} autoComplete="off" hint="3 to 20 letters, digits or _" value={username} onChange={setUsername} />
               <div className="space-y-1">

@@ -1,6 +1,7 @@
 # The investigation chat
 
-Ask questions about the pages you saved, in normal language. An administrator must have [started the agents](../admin/agents.md) first.
+Ask questions about the pages you saved, in normal language. An administrator must have [started the agents](../admin/agents.md) first. If the chat is
+switched off, the page says so above the message box.
 
 ## Questions to try
 
@@ -36,4 +37,4 @@ Administrators can type `@` to choose another agent, for example `@triage exampl
 - One question at a time in a chat.
 - 200 questions a day, unless an administrator chose another [limit](../admin/users.md). The number used is shown below the message box. The day
   ends at midnight of the server. Deleting a chat does not give its questions back.
-- Only you can open your chats in the app. Deleting a chat deletes its questions and answers.
+- Other users and administrators cannot open your chats in the app. Whoever runs the server can read its database. Deleting a chat deletes its questions and answers.

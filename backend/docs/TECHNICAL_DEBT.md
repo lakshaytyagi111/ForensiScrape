@@ -28,6 +28,7 @@ Severity: HIGH = fix before real use, MEDIUM = plan it, LOW = when nearby.
 - Solution: the same cursor pagination for links and images.
 
 ### D7. Nothing is ever deleted (MEDIUM, OPEN)
+- State: reported pages and pages of blocked sites are hidden since migration 013, but stay in the database and in backups.
 - Impact: pages, jobs and request logs (with IP addresses) grow forever.
 - Solution: retention periods, applied by the maintenance loop.
 - Depends on: owner's decision. Evidence may have to be kept.
@@ -67,6 +68,14 @@ Severity: HIGH = fix before real use, MEDIUM = plan it, LOW = when nearby.
 ### D15. Pages saved before migration 011 can hold embedded pictures (MEDIUM, OPEN)
 - Impact: they stay in `scraping_sessions.soup_data`. Rewriting them would end the match with the received hash.
 - Solution: the owner decides. `remove_embedded()` could run once over the old pages and set `is_exact`, `removed_data` and `saved_sha256`.
+
+### D16. Other processes learn of a blocked site late (LOW, OPEN)
+- Impact: with several processes, another one can still open a site for up to ten minutes after it was blocked. What it fetched is not saved.
+- Solution: none needed with one process (D8). Else a version number in the database, asked before each request.
+
+### D17. The crawler's directory remembers words from hidden pages (LOW, OPEN)
+- Impact: `crawl_sites.link_text` of another site, and sites first found through a hidden page, stay visible to administrators.
+- Solution: B7 (permanent deletion) could empty the link texts of sites linked only from deleted pages.
 
 ## Resolved
 

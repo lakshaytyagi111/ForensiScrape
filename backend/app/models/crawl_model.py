@@ -3,6 +3,7 @@ import secrets
 from app.db_pool import get_db_connection, transaction
 from app.models.job_model import ClaimLost
 from app.models.log_model import WHO, LogModel
+from app.models.removal_model import RemovalModel
 from app.models.site_model import SiteModel
 from app.utils.blocklist import blocklist
 from app.utils.crawl_rules import KnownPages
@@ -12,6 +13,7 @@ LEASE_SECONDS = 300  # longer than the slowest request with its analysis
 MAX_DISCOVERED = 20000  # sites waiting for review; more are not recorded
 PAUSE_AFTER_FAILURES = 10
 PAGE_ATTEMPTS = 3
+PAGE_REMOVED = 'This page was removed'
 STATUSES = ('discovered', 'approved', 'paused', 'blocked')
 
 IN_HOURS = """(active_from IS NULL OR active_to IS NULL OR active_from = active_to OR IF(active_from < active_to,
@@ -115,10 +117,11 @@ class CrawlModel:
         """
         Save a fetched page with what it links to, in one transaction.
         links: URLs on the same site. sites: (host, start URL, link text, reason to block or None).
-        Returns the session id, or None if nothing was saved: the page has not changed since the last
+        May raise ScrapeRefused. Returns the session id, or None if nothing was saved: the page has not changed since the last
         visit, or the site shows the same page under another address.
         """
         with transaction() as conn, conn.cursor() as cursor:
+            RemovalModel.refuse_saving(cursor, site['approved_by'], page)
             CrawlModel.release(site, 0, 'failures = 0, last_error = NULL, last_success_at = NOW()'
                                + (', title = LEFT(%s, 255)' if row['depth'] == 0 else ''),
                                (page.title,) if row['depth'] == 0 else (), cursor)
@@ -150,6 +153,8 @@ class CrawlModel:
                 """UPDATE crawl_sites SET next_request_at = GREATEST(NOW() + INTERVAL %s SECOND,
                        (SELECT MIN(next_fetch_at) FROM crawl_pages WHERE site_id = %s)) WHERE id = %s""",
                 (int(delay), site['id'], site['id']))
+        if any(blocked for *_, blocked in sites):
+            blocklist.forget()
         return session_id
 
     @staticmethod
@@ -157,7 +162,7 @@ class CrawlModel:
         """A saved page of this site with the same content: from another address, or scraped by a user"""
         cursor.execute(
             """SELECT c.session_id, s.final_url AS url FROM page_captures c
-               JOIN scraping_sessions s ON s.id = c.session_id
+               JOIN visible_sessions s ON s.id = c.session_id
                LEFT JOIN crawl_captures k ON k.session_id = c.session_id
                WHERE c.host = %s AND (c.body_sha256 = %s OR c.content_sha256 = %s)
                  AND (k.page_id IS NULL OR k.page_id <> %s) ORDER BY s.final_url = %s DESC, c.session_id LIMIT 1""",
@@ -198,6 +203,7 @@ class CrawlModel:
     @staticmethod
     def _add_discovered(cursor, from_site_id, sites):
         sites = [s for s in sites if not blocklist.has(s[0])]  # not even their address is kept
+        blocked = [s[0] for s in sites if s[3]]
         if not sites:
             return
         cursor.execute("SELECT COUNT(*) AS n FROM crawl_sites WHERE status = 'discovered'")
@@ -207,6 +213,9 @@ class CrawlModel:
                    VALUES (%s, %s, LEFT(%s, 255), %s, %s, NOW())""",
                 [(host, url, None if block else text, 'blocked' if block else 'discovered', block)
                  for host, url, text, block in sorted(sites, key=lambda s: s[0])])
+        if blocked:  # not those that were in the list already, whatever their state
+            cursor.execute("SELECT host FROM crawl_sites WHERE host IN %s AND status = 'blocked'", (tuple(blocked),))
+            RemovalModel.hide_hosts(cursor, [row['host'] for row in cursor.fetchall()])
         cursor.execute('SELECT id FROM crawl_sites WHERE host IN %s AND id <> %s ORDER BY id',
                        (tuple(s[0] for s in sites), from_site_id))
         for row in cursor.fetchall():
@@ -234,6 +243,16 @@ class CrawlModel:
                        next_fetch_at = NULL WHERE id = %s""", (message, row['id']))
             CrawlModel._add_discovered(cursor, site['id'], sites)
             CrawlModel._site_result(cursor, site, message, delay, False)
+        if any(blocked for *_, blocked in sites):
+            blocklist.forget()
+
+    @staticmethod
+    def page_removed(site, row, delay):
+        """A person removed this page, or one with the same content. It says nothing about the rest of the site"""
+        with transaction() as conn, conn.cursor() as cursor:
+            cursor.execute("""UPDATE crawl_pages SET status = 'skipped', last_error = %s, fetched_at = NOW(), next_fetch_at = NULL
+                              WHERE id = %s""", (PAGE_REMOVED, row['id']))
+            CrawlModel._site_result(cursor, site, None, delay, False)
 
     @staticmethod
     def robots_failed(site, message, delay):
@@ -261,7 +280,9 @@ class CrawlModel:
             cursor.execute(
                 """UPDATE crawl_sites SET status = 'blocked', status_reason = %s, title = NULL, link_text = NULL,
                        claim_token = NULL, lease_until = NULL WHERE id = %s""", (reason, site['id']))
+            RemovalModel.hide_hosts(cursor, [site['host']])
             CrawlModel._log(cursor, None, f"{site['host']}: blocked. {reason}")
+        blocklist.forget()
 
     # ---- used by the admin panel ----
 
@@ -321,7 +342,7 @@ class CrawlModel:
     @staticmethod
     def add_site(user_id, url, host, options):
         """Add or approve a site and queue this URL. Returns its id, or None if the site is blocked."""
-        if blocklist.has(host):
+        if blocklist.reason(host):
             return None
         with transaction() as conn, conn.cursor() as cursor:
             cursor.execute("""INSERT IGNORE INTO crawl_sites (host, start_url, status, created_at)
@@ -369,10 +390,13 @@ class CrawlModel:
     @staticmethod
     def set_status(user_id, site_ids, status):
         with transaction() as conn, conn.cursor() as cursor:
-            return CrawlModel._set_status(cursor, user_id, site_ids, status)
+            changed = CrawlModel._set_status(cursor, user_id, site_ids, status)
+        blocklist.forget()
+        return changed
 
     @staticmethod
     def _set_status(cursor, user_id, site_ids, status):
+        """The caller calls blocklist.forget() after its transaction"""
         cursor.execute('SELECT id, host, start_url FROM crawl_sites WHERE id IN %s AND status <> %s ORDER BY id FOR UPDATE',
                        (tuple(site_ids), status))
         sites = list(cursor.fetchall())
@@ -384,6 +408,9 @@ class CrawlModel:
                                   WHERE site_id = %s AND status = 'failed'""", (site['id'],))
                 cursor.execute('UPDATE crawl_sites SET approved_by = %s, failures = 0 WHERE id = %s', (user_id, site['id']))
             CrawlModel._log(cursor, user_id, f"{site['host']}: {status}")
+        if status == 'blocked' and sites:
+            cursor.execute('UPDATE crawl_sites SET title = NULL, link_text = NULL WHERE id IN %s', (tuple(s['id'] for s in sites),))
+            RemovalModel.hide_hosts(cursor, [s['host'] for s in sites])
         if status == 'approved':
             # Also for a site that was approved already and got a new page. Never earlier than planned:
             # pausing and resuming must not get around the delay
@@ -409,7 +436,7 @@ class CrawlModel:
                            (SELECT COUNT(*) FROM crawl_pages p WHERE p.site_id = s.id AND p.status = 'queued') AS pages_queued
                     FROM crawl_sites s WHERE {' AND '.join(where)} ORDER BY linked_from DESC, id DESC LIMIT %s OFFSET %s""",
                 (*params, limit, offset))
-            return list(cursor.fetchall())
+            return _without_blocked_names(cursor.fetchall())
 
     @staticmethod
     def get_site(site_id):
@@ -428,13 +455,39 @@ class CrawlModel:
                 """SELECT p.url, p.depth, p.status, p.last_error, UNIX_TIMESTAMP(p.fetched_at) AS fetched_at,
                           p.last_session_id AS session_id, s.final_url, s.title,
                           (SELECT COUNT(*) FROM crawl_captures c WHERE c.page_id = p.id) AS versions
-                   FROM crawl_pages p LEFT JOIN scraping_sessions s ON s.id = p.last_session_id
+                   FROM crawl_pages p LEFT JOIN visible_sessions s ON s.id = p.last_session_id
                    WHERE p.site_id = %s ORDER BY p.depth, p.id LIMIT 200""", (site_id,))
             site['pages'] = list(cursor.fetchall())
+            CrawlModel._leave_out_removed(cursor, site)
             for name, here, there in (('links_to', 'from_site_id', 'to_site_id'), ('linked_by', 'to_site_id', 'from_site_id')):
                 cursor.execute(
                     f"""SELECT s.id, s.host, s.status, COALESCE(s.title, s.link_text) AS title
                         FROM crawl_links l JOIN crawl_sites s ON s.id = l.{there}
                         WHERE l.{here} = %s ORDER BY s.linked_from DESC LIMIT 100""", (site_id,))
-                site[name] = list(cursor.fetchall())
-            return site
+                site[name] = _without_blocked_names(cursor.fetchall())
+            return _without_blocked_names([site])[0]
+
+    @staticmethod
+    def _leave_out_removed(cursor, site):
+        """The addresses of removed pages are not shown, only how many there are"""
+        cursor.execute(
+            """SELECT p.url FROM crawl_pages p WHERE p.site_id = %s AND ((p.status = 'skipped' AND p.last_error = %s)
+                   OR EXISTS (SELECT 1 FROM removed_pages r WHERE r.session_id = p.last_session_id AND r.state <> 'kept')
+                   OR EXISTS (SELECT 1 FROM removed_pages r WHERE r.url_hash = p.url_hash AND r.state <> 'kept'))""", (site['id'], PAGE_REMOVED))
+        removed = {row['url'] for row in cursor.fetchall()}
+        site['removed_pages'] = len(removed)
+        site['pages'] = [page for page in site['pages'] if page['url'] not in removed]
+        starts = {url[:200] for url in removed}  # the reason why another page was skipped is cut
+        for page in site['pages']:
+            if page['last_error'] and any(start in page['last_error'] for start in starts):
+                page['last_error'] = 'Another address of a removed page'
+
+
+def _without_blocked_names(sites):
+    """What a blocked site is called is not shown. It can be a subdomain of a blocked one, without being blocked itself here"""
+    for site in sites:
+        if blocklist.reason(site['host']):
+            site['title'] = None
+            if 'link_text' in site:
+                site['link_text'] = None
+    return list(sites)

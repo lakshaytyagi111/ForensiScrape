@@ -1,6 +1,6 @@
 # Cases and watches
 
-Both are tabs in the **Investigation chat**. Only you can see yours.
+Both are tabs in the **Investigation chat**. Other users and administrators cannot open yours in the app.
 
 ## Cases
 

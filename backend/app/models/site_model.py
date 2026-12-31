@@ -94,7 +94,7 @@ class SiteModel:
         Everything saved for one session, or None. Sessions are shared between users on
         purpose, so a site is not scraped again; who scraped it is not included.
         """
-        query, params = "SELECT * FROM scraping_sessions WHERE id = %s", [session_id]
+        query, params = "SELECT * FROM visible_sessions WHERE id = %s", [session_id]
         if final_url is not None:
             query += " AND final_url = %s"
             params.append(final_url)
@@ -128,7 +128,7 @@ class SiteModel:
             cursor.execute(
                 """SELECT DISTINCT p.last_session_id AS id FROM crawl_captures c
                    JOIN crawl_pages me ON me.id = c.page_id
-                   JOIN crawl_pages p ON p.site_id = me.site_id AND p.last_session_id IS NOT NULL
+                   JOIN crawl_pages p ON p.site_id = me.site_id JOIN visible_sessions s ON s.id = p.last_session_id
                    WHERE c.session_id = %s LIMIT 40""", (session_id,))
             sample = {row['id'] for row in cursor.fetchall()}
             if len(sample) < 3:
@@ -141,7 +141,7 @@ class SiteModel:
     @staticmethod
     def exists(session_id, final_url):
         with get_db_connection() as conn, conn.cursor() as cursor:
-            cursor.execute('SELECT 1 FROM scraping_sessions WHERE id = %s AND final_url = %s', (session_id, final_url))
+            cursor.execute('SELECT 1 FROM visible_sessions WHERE id = %s AND final_url = %s', (session_id, final_url))
             return cursor.fetchone() is not None
 
     @staticmethod
@@ -153,17 +153,17 @@ class SiteModel:
         """
         with get_db_connection() as conn, conn.cursor() as cursor:
             cursor.execute(
-                f"""SELECT {'MAX(id) AS id, COUNT(*) - 1 AS earlier' if latest else 'id'} FROM scraping_sessions
+                f"""SELECT {'MAX(id) AS id, COUNT(*) - 1 AS earlier' if latest else 'id'} FROM visible_sessions v
                    WHERE (user_id = %s
                           OR id IN (SELECT session_id FROM scrape_jobs WHERE user_id = %s AND status = 'done'))
-                     AND NOT EXISTS (SELECT 1 FROM crawl_captures c WHERE c.session_id = scraping_sessions.id)
+                     AND NOT EXISTS (SELECT 1 FROM crawl_captures c WHERE c.session_id = v.id)
                    {'GROUP BY final_url' if latest else ''} HAVING (%s IS NULL OR id < %s)
                    ORDER BY id DESC LIMIT %s""",
                 (user_id, user_id, before, before, limit or 2**31))
             found = {row['id']: row for row in cursor.fetchall()}
             if not found:
                 return []
-            cursor.execute('SELECT id, content_summary, created_at FROM scraping_sessions WHERE id IN %s ORDER BY id DESC',
+            cursor.execute('SELECT id, content_summary, created_at FROM visible_sessions WHERE id IN %s ORDER BY id DESC',
                            (tuple(found),))
             rows = [{**row, **found[row['id']]} for row in cursor.fetchall()]
         for row in rows:

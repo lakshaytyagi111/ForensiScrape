@@ -357,6 +357,7 @@ def test_forum_mapper_and_linking(admin, db, ollama, work):
     forum(db, 'one.test', [('ghost', t) for t in ghost] + [('ghost', f'pay me at {BTC} please my friends')], ('entry', 'nick', 'when'))
     forum(db, 'two.test', [('spectre', t.replace('again', 'today')) for t in ghost] + [('spectre', f'donate {BTC} if you like it')],
           ('msg', 'who', 'at'))
+    admin.put('/admin/settings', json={'account_comparison': True})  # off by default
     assert 'forum rules' in ask(admin, 'linking', 400, a={'host': 'one.test', 'username': 'ghost'}, b={'host': 'two.test', 'username': 'spectre'})
 
     first = ask(admin, 'forum_mapper', host='one.test')

@@ -4,6 +4,8 @@ import type { LimitName, LimitValue } from './limits'
 
 /** What an administrator can change in the panel. Later settings are added here, not to About */
 export type Settings = About & Record<LimitName, LimitValue> & {
+  /** Onion sites are opened only when the abuse list is loaded */
+  require_blocklist: boolean
   /** Set on the server and only shown. It is refused if it is sent back */
   active_scrapes_ceiling: number
 }

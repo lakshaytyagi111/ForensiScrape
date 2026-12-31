@@ -44,11 +44,12 @@ The larger plan, with agents and OSINT sources, is in `PLATFORM_PROPOSAL.md`. It
 | F15 | Agents with context, skills and guardrails, on a local model | COMPLETED, measured on made-up sites only |
 | F16 | Chat with the investigator for every user, limited to their own pages | COMPLETED, measured on 5 made-up pages only |
 | F17 | Cases, watches, all agents in one chat by `@name` | COMPLETED |
-| F18 | Refuse known abuse sites (Ahmia's list) | COMPLETED, must be loaded once by an administrator |
+| F18 | Refuse known abuse sites (Ahmia's list) | COMPLETED: onion scrapes wait for the list by default; own lists can be uploaded (2026-12-31) |
 | F19 | Outside lookups approved one by one: wallet labels, certificates | NOT STARTED |
 | F20 | Take embedded files out of pages before saving, with honest hashes | COMPLETED (2026-12-31) |
 | F22 | Refuse pictures and other files that are sent as web pages | COMPLETED (2026-12-31) |
 | F21 | Identifiers that others post too are not a strong link between accounts | COMPLETED (2026-12-31) |
+| F23 | Report, hide and restore pages; blocked sites for users too; no return of removed pages | COMPLETED (2026-12-31), backend only. Permanent deletion is not built |
 | F11 | AI analysis | NOT STARTED: out of scope by owner's decision |
 | F12 | Image hashing | NOT STARTED: images are not fetched, by owner's decision |
 
@@ -66,6 +67,12 @@ The larger plan, with agents and OSINT sources, is in `PLATFORM_PROPOSAL.md`. It
 | S8 | Limits per user, set by administrators; scraping without an API key | COMPLETED (2026-12-31), with the pages in the frontend. The pages and routes for API keys are removed |
 
 ## Test record
+
+2026-12-31, hidden pages (migration 013), Python 3.13.14, MariaDB 11.4, Windows: 1228 passed, 0 failed, 11 skipped (10 need a model). New:
+`test_removal.py` (89), with simultaneous transactions; four of the race tests fail if the shared locks are taken out. 013 was applied to an empty
+database, to one with data, twice, back and again, and by a user with rights on this one database only. With 100,000 pages (best of 5): the list of a user takes
+69 ms through the view and 64 ms without it (each address once), 14 ms (one page of the list); `sweep()` 0.16 s; an upload of 400,000 entries 1.7 s. Not run: MySQL 8,
+a browser, Docker, real lists.
 
 2026-12-31, limits (migration 012), Python 3.13.14, MariaDB 11.4, Windows: 948 passed, 1 failed, 11 skipped. The failure was in
 `test_embedded.py`, whose code was being changed at that moment; run again alone, all 99 passed. New: `test_limits.py` (57), with

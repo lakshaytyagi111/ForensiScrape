@@ -5,6 +5,7 @@ from app.agents.guard import is_quote
 from app.agents.library import Library
 from app.agents.pages import in_thread, query, text_of
 from app.db_pool import get_db_connection, transaction
+from app.models.removal_model import REMOVED, RemovalModel
 from app.models.site_model import SiteModel
 
 MAX_CASES = 200  # per user
@@ -47,6 +48,8 @@ class CaseModel:
             cursor.execute("""SELECT id, kind, content, UNIX_TIMESTAMP(created_at) AS created_at FROM case_items
                               WHERE case_id = %s ORDER BY id""", (case_id,))
             items = [{**row, 'content': json.loads(row['content'])} for row in cursor.fetchall()]
+            removed = RemovalModel.affected_items(cursor, [item['id'] for item in items])
+        items = [{**item, 'kind': 'removed', 'content': {'text': REMOVED}} if item['id'] in removed else item for item in items]
         return {**case, 'closed': bool(case['closed']), 'items': items}
 
     @staticmethod
@@ -66,10 +69,11 @@ class CaseModel:
         Add an answer from the user's chats, one of their pages, or a note. The content is read here and
         not taken from the browser, so that a case holds what was really saved. Returns False if anything is not theirs.
         """
+        pages = set()  # if one of them is removed, the entry is not shown
         if run_id is not None:
-            kind, content = 'answer', CaseModel._answer(user_id, run_id)
+            kind, (content, pages) = 'answer', CaseModel._answer(user_id, run_id)
         elif session_id is not None:
-            kind, content = 'page', evidence(Library(user_id), [session_id]).get(str(session_id))
+            kind, content, pages = 'page', evidence(Library(user_id), [session_id]).get(str(session_id)), {session_id}
         else:
             kind, content = 'note', {'text': note}
         if not content:
@@ -85,25 +89,30 @@ class CaseModel:
             if cursor.fetchone()['n'] >= MAX_ITEMS:
                 raise CaseRefused(f'A case can hold {MAX_ITEMS} entries')
             # Saving the same thing twice keeps the first copy
-            cursor.execute("""INSERT IGNORE INTO case_items (case_id, run_id, session_id, kind, content, created_at)
-                              VALUES (%s, %s, %s, %s, %s, NOW())""", (case_id, run_id, session_id, kind, json.dumps(content)))
+            if cursor.execute("""INSERT IGNORE INTO case_items (case_id, run_id, session_id, kind, content, created_at)
+                                 VALUES (%s, %s, %s, %s, %s, NOW())""", (case_id, run_id, session_id, kind, json.dumps(content))):
+                item_id = cursor.lastrowid
+                cursor.executemany('INSERT INTO case_item_pages (item_id, session_id) VALUES (%s, %s)', [(item_id, p) for p in sorted(pages)])
             cursor.execute('UPDATE cases SET updated_at = NOW() WHERE id = %s', (case_id,))
         return True
 
     @staticmethod
     def _answer(user_id, run_id):
+        """(content, pages it depends on), or (None, None)"""
         with get_db_connection() as conn, conn.cursor() as cursor:
             cursor.execute("""SELECT input, output, model, prompt_version, steps FROM agent_runs
                               WHERE id = %s AND requested_by = %s AND chat_id IS NOT NULL AND status = 'answered'""", (run_id, user_id))
             run = cursor.fetchone()
-        if not run:
-            return None
+            if not run or RemovalModel.affected_runs(cursor, [run_id]):
+                return None, None
+            used = set(RemovalModel.pages_of_runs(cursor, [run_id])[run_id])
         output = json.loads(run['output'])
         findings = [{k: f.get(k) for k in ('claim', 'source', 'quote', 'url', 'title')} for f in output['findings']]
+        sources = {int(f['source']) for f in findings if f['source'].isdigit()}
         return {'question': json.loads(run['input'])['question'], 'answer': output['answer'], 'not_found': output['not_found'],
                 'findings': findings, 'warnings': output.get('warnings', []), 'steps': json.loads(run['steps'] or '[]'),
                 'model': run['model'], 'prompt_version': run['prompt_version'],
-                'pages': evidence(Library(user_id), [int(f['source']) for f in findings if f['source'].isdigit()])}
+                'pages': evidence(Library(user_id), sources)}, used | sources
 
     @staticmethod
     def remove_item(user_id, case_id, item_id):
@@ -153,7 +162,7 @@ def _hash_matches(library, session_id):
     result = {'hash_ok': None, 'copy_ok': None, 'saved_sha256': None, 'removed_data': 0}
     if session_id not in library.ids:
         return result
-    rows = query("""SELECT s.soup_data, c.body_sha256, c.charset, c.is_exact, c.saved_sha256, c.removed_data FROM scraping_sessions s
+    rows = query("""SELECT s.soup_data, c.body_sha256, c.charset, c.is_exact, c.saved_sha256, c.removed_data FROM visible_sessions s
                     JOIN page_captures c ON c.session_id = s.id WHERE s.id = %s""", (session_id,))
     if not rows:
         return result

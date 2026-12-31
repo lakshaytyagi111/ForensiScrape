@@ -66,9 +66,9 @@ class FingerprintModel:
         """Where, when and exactly what was received. None for sessions older than this feature."""
         with get_db_connection() as conn, conn.cursor() as cursor:
             cursor.execute(
-                """SELECT host, fetched_at, body_sha256, body_bytes, charset, is_exact, response_headers, extractor_version,
-                          removed_data, saved_sha256
-                   FROM page_captures WHERE session_id = %s""", (session_id,))
+                """SELECT c.host, c.fetched_at, c.body_sha256, c.body_bytes, c.charset, c.is_exact, c.response_headers, c.extractor_version,
+                          c.removed_data, c.saved_sha256
+                   FROM page_captures c JOIN visible_sessions s ON s.id = c.session_id WHERE c.session_id = %s""", (session_id,))
             capture = cursor.fetchone()
         if capture:
             capture['fetched_at'] = capture['fetched_at'].isoformat() + 'Z'
@@ -99,7 +99,7 @@ class FingerprintModel:
 
             cursor.execute(
                 """SELECT c.session_id, c.host, c.fetched_at, c.dom_signature, c.text_signature, c.plain_signature, s.final_url, s.title
-                   FROM page_captures c JOIN scraping_sessions s ON s.id = c.session_id
+                   FROM page_captures c JOIN visible_sessions s ON s.id = c.session_id
                    WHERE c.session_id IN %s""", (tuple(candidates),))
             captures = list(cursor.fetchall())
             cursor.execute(
@@ -150,7 +150,7 @@ class FingerprintModel:
                 return []
             cursor.execute(
                 """SELECT c.session_id, c.fetched_at, s.final_url, s.title FROM page_captures c
-                   JOIN scraping_sessions s ON s.id = c.session_id WHERE c.session_id IN %s""", (tuple(found),))
+                   JOIN visible_sessions s ON s.id = c.session_id WHERE c.session_id IN %s""", (tuple(found),))
             sites = [{**found[row['session_id']], **row, 'fetched_at': row['fetched_at'].isoformat() + 'Z'}
                      for row in cursor.fetchall()]
         return sorted(sites, reverse=True, key=lambda s: (
@@ -161,8 +161,9 @@ def _load_sites(cursor, hosts):
     """{host: its newest pages, newest first}"""
     # Each SELECT reads a short range of idx_captures_host
     cursor.execute(
-        ' UNION ALL '.join(['(SELECT host, session_id, dom_signature, plain_signature FROM page_captures'
-                            ' WHERE host = %s ORDER BY session_id DESC LIMIT %s)'] * len(hosts)),
+        ' UNION ALL '.join(['(SELECT c.host, c.session_id, c.dom_signature, c.plain_signature FROM page_captures c'
+                            ' WHERE c.host = %s AND EXISTS (SELECT 1 FROM visible_sessions s WHERE s.id = c.session_id)'
+                            ' ORDER BY c.session_id DESC LIMIT %s)'] * len(hosts)),
         [p for host in hosts for p in (host, PAGES_PER_SITE)])
     sites = defaultdict(list)
     for row in cursor.fetchall():

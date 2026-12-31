@@ -26,7 +26,7 @@ import Updating from './components/Updating'
 import { useAlerts } from './hooks/useAlerts'
 import { usePageFocus } from './hooks/usePageFocus'
 import { countOf } from './services/alerts'
-import api, { listen } from './services/api'
+import api, { listen, type UpdateState } from './services/api'
 import { loginPath, safePath } from './services/loginReturn'
 import { titleOf } from './services/routes'
 import type { UserInfo } from './services/types'
@@ -96,7 +96,7 @@ export default function App() {
   const [user, setUser] = useState<UserInfo | null>(null)
   const [failure, setFailure] = useState<unknown>(null)
   const [logins, setLogins] = useState(0) // a login: ask again who this is
-  const [updating, setUpdating] = useState<string | null>(null)
+  const [updating, setUpdating] = useState<UpdateState | null>(null)
   const wasIn = useRef(false)
   const [theme, setTheme] = useState<'light' | 'dark'>(() => {
     try {
@@ -195,11 +195,12 @@ export default function App() {
   }, [route, news])
 
   if (!authChecked && !isOpen) {
-    if (updating !== null) return <Updating message={updating} />
+    if (updating !== null) return <Updating {...updating} />
     if (failure) return <ErrorPage error={failure} retrying />
     return (
-      <div className="flex h-screen items-center justify-center">
-        <div className="animate-spin w-8 h-8 border-4 border-neutral-300 border-t-transparent rounded-full" />
+      <div role="status" className="flex h-screen flex-col items-center justify-center gap-3 text-sm text-muted-foreground">
+        <div className="motion-safe:animate-spin w-8 h-8 border-4 border-neutral-300 border-t-transparent rounded-full" />
+        Loading…
       </div>
     )
   }
@@ -207,7 +208,7 @@ export default function App() {
   return (
     <>
     {/* Over the page and not instead of it: what was typed must still be there afterwards */}
-    {updating !== null && !isOpen && <Updating message={updating} />}
+    {updating !== null && !isOpen && <Updating {...updating} overPage />}
     <div inert={updating !== null && !isOpen} className="flex h-screen [overflow-wrap:anywhere] bg-neutral-50 dark:bg-neutral-950 text-neutral-900 dark:text-neutral-50">
       <a
         href="#main"

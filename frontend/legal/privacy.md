@@ -10,13 +10,13 @@ responsible for the data.
 | Data | Why | How long |
 |---|---|---|
 | Username, e-mail address, password as a bcrypt hash, role, date of registration | Your account | Until the operator removes it |
-| API keys | To start scrapes. Stored in readable form | A key works for 30 days. The entry stays |
+| API keys | From older versions. No longer needed for scrapes. Stored in readable form | A key works for 30 days. The entry stays |
 | Gemini key, if you enter one | Stored encrypted. Not used or sent anywhere at present | Until the operator removes it |
 | Your scrapes: address, time, result | So that you can find them again | No automatic deletion |
 | Chats, cases and watches | Your work | Until you delete them |
 | Request log: account, IP address, browser name, function called, time, result | Security and finding faults | No automatic deletion |
 
-Administrators' changes to the crawler and agents are logged with their name.
+Administrators' changes to users, settings, the crawler and the agents are logged with their name.
 
 ## What is stored about other people
 

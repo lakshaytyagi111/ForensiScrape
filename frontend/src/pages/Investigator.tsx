@@ -9,6 +9,7 @@ import { refusal, type LimitName } from '../services/limits'
 import { mayLeave } from '../services/unsaved'
 import { Button } from '../components/ui/button'
 import Cases from '../components/Cases'
+import AppLink from '../components/AppLink'
 import ChatTurn, { type Turn } from '../components/ChatTurn'
 import LimitUsage from '../components/LimitUsage'
 import Proposals from '../components/Proposals'
@@ -29,6 +30,7 @@ export default function Investigator() {
   const [turns, setTurns] = useState<Turn[]>([])
   const [text, setText] = useState(() => new URLSearchParams(window.location.search).get('ask') ?? '')
   const [agents, setAgents] = useState<Agent[]>([])
+  const [enabled, setEnabled] = useState(true) // the server says so if not
   const [unseen, setUnseen] = useState(0)
   const [tab, setTab] = useState<Tab>(() => (new URLSearchParams(window.location.search).get('tab') === 'watches' ? 'watches' : 'chats'))
   const box = useRef<HTMLTextAreaElement>(null)
@@ -44,6 +46,7 @@ export default function Investigator() {
       setChats(data.chats)
       setAgents(data.agents)
       setUnseen(data.unseen)
+      setEnabled(data.enabled)
       setFailure(null)
     } catch (e) {
       setFailure(e)
@@ -126,6 +129,7 @@ export default function Investigator() {
       loadChats()
     } catch (e) {
       setError(refusal(e))
+      loadChats() // the chat may have been switched off or on meanwhile
     }
     setBusy(false)
   }
@@ -208,7 +212,8 @@ export default function Investigator() {
             <div className="space-y-4 py-8 text-center">
               <h1 className="text-2xl font-semibold">Ask about your saved pages</h1>
               <p className="text-sm text-muted-foreground">
-                The investigator reads only pages you scraped. It runs on your own server, and nobody else sees your chats.
+                The investigator reads only pages you scraped. It runs on the server of this installation. Other users and
+                administrators cannot see your chats in the app. Whoever runs the server can read its database.
                 {agents.length > 1 && ' Type @ to ask another agent.'}
               </p>
               <div className="flex flex-wrap justify-center gap-2">
@@ -220,6 +225,12 @@ export default function Investigator() {
           <div ref={end} />
         </div>
 
+        {!enabled && (
+          <p className="pb-2 text-sm">
+            The chat is switched off. An administrator can start it on the Agents page.
+            {agents.length > 1 && <> <AppLink className="underline" href="/agents">Open the agents</AppLink></>}
+          </p>
+        )}
         {error && <p role="alert" className="pb-2 text-sm text-danger">{error}</p>}
         {offered.length > 0 && (
           <ul className="mb-2 rounded-md border text-sm">

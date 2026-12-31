@@ -10,6 +10,7 @@ from app.agents.context import AgentFailed, Rejected, a_list, an_object, one_of,
 from app.agents.forum_mapper import rules_for
 from app.agents.forum_rules import find_posts
 from app.agents.pages import in_thread, load_soup, pages_of
+from app.models.settings_model import SettingsModel
 from app.utils.analyser_model import find_emails
 from app.utils.crypto_addresses import find_crypto_addresses
 from app.utils.fingerprint import pgp_fingerprints
@@ -24,7 +25,13 @@ COPIED_WORDS = 10
 KEEP_DAYS = 7
 
 
+def _check_allowed():
+    if not SettingsModel.get()['account_comparison']:
+        raise AgentFailed('Account comparison is switched off')
+
+
 def check_input(data):
+    _check_allowed()
     accounts = []
     for side in ('a', 'b'):
         account = data.get(side)
@@ -41,6 +48,7 @@ def check_input(data):
 
 
 def from_chat(message):
+    _check_allowed()
     accounts = re.findall(r'(?:"([^"]{1,190})"|(\S{1,190}))\s+on\s+([\w.:-]{3,190})', message)
     if len(accounts) != 2:
         raise AgentFailed('Name two accounts, like: @linking alice on one.onion and bob on two.onion')
@@ -48,7 +56,7 @@ def from_chat(message):
                         for side, (quoted, name, host) in zip('ab', accounts)})
 
 
-def _accounts(host):
+def _accounts(context, host):
     """{username: [post text]} from the saved pages of a forum, without quotes of other people"""
     rules, found = rules_for(host), defaultdict(dict)
 
@@ -58,6 +66,7 @@ def _accounts(host):
         return find_posts(soup, rules)
     for session_id in pages_of(host, MAX_PAGES):
         loaded = load_soup(session_id)
+        context.use(session_id)
         for name, _, body in in_thread(read, loaded[1]) if loaded else ():
             if name:
                 found[name][body.replace(name, ' ').strip()] = None
@@ -125,8 +134,9 @@ def _samples(posts, other):
 
 
 def run(context, data):
+    _check_allowed()  # it may have waited for days
     a, b = data['a'], data['b']
-    forums = {host: _accounts(host) for host in {a['host'], b['host']}}
+    forums = {host: _accounts(context, host) for host in {a['host'], b['host']}}
     mine, theirs = (forums[x['host']].get(x['username'], []) for x in (a, b))
     for account, posts in ((a, mine), (b, theirs)):
         if len(posts) < MIN_POSTS:

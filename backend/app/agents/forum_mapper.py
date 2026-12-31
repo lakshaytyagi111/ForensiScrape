@@ -43,6 +43,7 @@ def _result(host, software, rules, numbers, **more):
 
 def run(context, data):
     pages = _load(data['host'])
+    context.use(*pages)  # the rules are tested on all of them
     soups = [soup for _, soup in pages.values()]
     if not pages:
         raise AgentFailed('No saved page of this site can be read')

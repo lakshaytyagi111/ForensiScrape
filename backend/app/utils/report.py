@@ -33,9 +33,9 @@ def build(case, checks, author):
     pages, parts = {}, []
     for number, item in enumerate(case['items'], 1):
         c = item['content']
-        parts.append(f"<h2>{number}. {e({'answer': 'Question', 'page': 'Saved page', 'note': 'Note'}[item['kind']])}</h2>"
+        parts.append(f"<h2>{number}. {e({'answer': 'Question', 'page': 'Saved page', 'note': 'Note', 'removed': 'Removed'}[item['kind']])}</h2>"
                      f"<p class=note>Added {_when(item['created_at'])}</p>")
-        if item['kind'] == 'note':
+        if item['kind'] in ('note', 'removed'):
             parts.append(f"<p>{e(c['text'])}</p>")
         elif item['kind'] == 'page':
             pages[c['session_id']] = c

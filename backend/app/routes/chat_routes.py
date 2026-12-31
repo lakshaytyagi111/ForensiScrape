@@ -5,6 +5,7 @@ from app.agents.investigator import check_question
 from app.agents.registry import AGENTS
 from app.agents.tags import ADMIN_ONLY, offered, split_tag
 from app.middlewares.auth_required import load_user, login_required
+from app.models.agent_model import AgentModel
 from app.models.chat_model import ChatModel, ChatRefused
 from app.models.watch_model import WatchModel
 from app.services.orchestrator import orchestrator
@@ -50,7 +51,8 @@ def _ask(chat_id=None):
 @login_required
 def chats():
     return jsonify({'success': True, 'data': {
-        'chats': ChatModel.list(session['user_id']), 'agents': offered(_is_admin()), 'unseen': WatchModel.unseen(session['user_id'])}})
+        'chats': ChatModel.list(session['user_id']), 'agents': offered(_is_admin()), 'unseen': WatchModel.unseen(session['user_id']),
+        'enabled': AgentModel.settings()[0]['enabled']}})
 
 
 @chat_bp.route('/chats', methods=['POST'])

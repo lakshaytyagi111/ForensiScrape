@@ -7,17 +7,23 @@ import gevent
 import pymysql
 
 import app.extensions as extensions
+from app.agents.pages import stop_terms
+from app.backfill import backfill, fill_page_links
 from app.config import Config
 from app.errors import DatabaseUnavailable, ScrapeFailed, TorUnavailable
 from app.migrate import migrate
 from app.models.watch_model import WatchModel
 from app.models.job_model import ClaimLost, JobModel
+from app.models.removal_model import RemovalModel
+from app.models.settings_model import SettingsModel
 from app.utils.analyser_model import Analyser
+from app.utils.crawl_rules import has_stop_term
 
 log = logging.getLogger(__name__)
 
 POLL_SECONDS = 2
 MAINTENANCE_SECONDS = 10
+SWEEP_SECONDS = 600
 PARSE_DEADLINE = 60
 SAVE_ATTEMPTS = 5
 
@@ -59,7 +65,6 @@ class ScrapeWorker:
     def _backfill(self):
         self.migrated.wait()
         try:
-            from app.backfill import backfill
             done = backfill(pause=0.2)  # leaves time for everything else
             if done:
                 log.info('Updated %d older pages', done)
@@ -87,6 +92,7 @@ class ScrapeWorker:
                 time.sleep(POLL_SECONDS + random.random())
 
     def _maintain(self):
+        swept = -SWEEP_SECONDS
         while True:
             try:
                 if not self.migrated.is_set():
@@ -97,6 +103,11 @@ class ScrapeWorker:
                     log.warning('Recovered %d interrupted scrape(s)', recovered)
                 self.check_tor()
                 WatchModel.check_new()
+                if time.monotonic() > swept + SWEEP_SECONDS:  # last, so that an error in it stops nothing else
+                    hidden = RemovalModel.sweep()
+                    swept = time.monotonic()
+                    if hidden:
+                        log.info('Hid %d page(s) of blocked sites, or copies of removed pages', hidden)
             except Exception as e:
                 log.error('Scrape maintenance error, continuing: %r', e)
             time.sleep(MAINTENANCE_SECONDS)
@@ -104,6 +115,7 @@ class ScrapeWorker:
     def _migrate(self):
         try:
             migrate()
+            fill_page_links()
         except RuntimeError:  # DatabaseUnavailable too
             raise  # an outage, or another process is updating: nothing has failed
         except Exception:
@@ -151,6 +163,12 @@ class ScrapeWorker:
             self._active.discard(job['claim_token'])
 
     def _scrape(self, job):
+        try:
+            extensions.tor_manager.refuse(job['url'])
+            RemovalModel.refuse_address(job['url'])  # it may have been removed while the job waited
+        except ScrapeFailed as e:
+            e.before_contact = True  # fetch_data asks again, but its error could also come from a redirect
+            raise
         session_id = JobModel.find_reusable(job)
         if session_id:
             JobModel.finish_reused(job, session_id)
@@ -161,15 +179,13 @@ class ScrapeWorker:
             return
 
         self._progress(job, f"Fetching the page through Tor (attempt {job['attempts']} of {Config.JOB_MAX_ATTEMPTS})")
-        try:
-            extensions.tor_manager.refuse(job['url'])
-        except ScrapeFailed as e:
-            e.before_contact = True  # fetch_data asks again, but its error could also come from a redirect
-            raise
         response = extensions.tor_manager.fetch_data(job['url'])
 
         self._progress(job, 'Analysing the page')
         page = analyse(response)
+        # Headlines only, as in the crawler. The site is not blocked for it: that would let users block sites
+        if SettingsModel.get()['stop_terms_for_users'] and has_stop_term(stop_terms(), page.title, page.meta_description, *page.headings):
+            raise ScrapeFailed('This page was not saved, because it contains a term the operator excluded')
 
         self._progress(job, 'Saving the results')
         self._save(job, page)

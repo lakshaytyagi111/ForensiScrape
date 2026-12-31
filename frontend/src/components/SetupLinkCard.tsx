@@ -23,8 +23,7 @@ export default function SetupLinkCard({ link, onDone }: { link: NewLink; onDone:
         </div>
         {isThisComputer(window.location.hostname) && (
           <p role="note">
-            This link opens only on this computer, because you use the app at <strong>{window.location.hostname}</strong>. For someone at another
-            computer, open the app at the address they use, and make the link there.
+            This link opens only on this computer. If the app also has an address for other computers, open it there and make a new link.
           </p>
         )}
         <div>
@@ -35,7 +34,7 @@ export default function SetupLinkCard({ link, onDone }: { link: NewLink; onDone:
           </ul>
         </div>
         <p className="text-muted-foreground">Send it only to this person and in a way you trust. Whoever opens it first can choose the password.</p>
-        <Button size="sm" variant="secondary" onClick={onDone}>Done, hide the link</Button>
+        <Button size="sm" variant="secondary" onClick={onDone}>I have copied it. Hide the link</Button>
       </CardContent>
     </Card>
   )

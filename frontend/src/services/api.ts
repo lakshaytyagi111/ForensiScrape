@@ -3,7 +3,7 @@ const TIMEOUT_MS = 30000
 const UPDATE_RETRY_MS = 3000
 
 /** What the backend sends with an error status. The profile form gets one error for each field */
-export type ErrorBody = { error?: string; errors?: string[] | Record<string, string>; data?: unknown; code?: string; reset_at?: number | null }
+export type ErrorBody = { error?: string; errors?: string[] | Record<string, string>; data?: unknown; code?: string; reset_at?: number | null; failed?: boolean }
 
 const NO_ANSWER = [0, 502, 504] // the last two come from the proxy
 
@@ -32,9 +32,11 @@ export const isUnreachable = (error: unknown) => error instanceof ApiError && NO
 type Listener = {
   /** A request got a 401: the session may have ended */
   unauthorized: () => void
-  /** The server's text while it updates its database, null once it answers again */
-  updating: (message: string | null) => void
+  /** While the server updates its database, null once it answers again */
+  updating: (state: UpdateState | null) => void
 }
+/** The server's text. `failed`: the update stopped, and only the operator can help */
+export type UpdateState = { message: string; failed: boolean }
 const NOBODY: Listener = { unauthorized: () => {}, updating: () => {} }
 let listener = NOBODY
 
@@ -60,7 +62,7 @@ async function request(path: string, opts: RequestInit = {}) {
         if (error.status === 401) listener.unauthorized()
         throw e
       }
-      listener.updating(error.message)
+      listener.updating({ message: error.message, failed: error.data?.failed === true })
       await new Promise(resolve => setTimeout(resolve, UPDATE_RETRY_MS))
     }
   }

@@ -8,6 +8,7 @@ from .agent_routes import agent_bp
 from .chat_routes import chat_bp
 from .case_routes import case_bp
 from .alert_routes import alert_bp
+from .removal_routes import removal_bp
 from .scraping_routes import scrap_bp, register_socket_handlers
 from flask import jsonify, redirect
 from app.middlewares.auth_required import load_user
@@ -23,6 +24,7 @@ def init_routes(app):
     app.register_blueprint(chat_bp)
     app.register_blueprint(case_bp)
     app.register_blueprint(alert_bp)
+    app.register_blueprint(removal_bp)
     app.register_blueprint(scrap_bp)
     
     # Register socket handlers

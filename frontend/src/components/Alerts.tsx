@@ -18,7 +18,7 @@ export function AlertBanner({ alerts, unreachable, torBack }: State) {
     <div role="status" className="max-h-40 shrink-0 overflow-y-auto text-sm">
       {unreachable ? (
         // What was known before may be over by now
-        <p className={PROBLEM}>The app is not running, or this browser cannot reach it. This page asks again by itself.</p>
+        <p className={PROBLEM}>The app does not answer. If it runs on this computer, start it again (on Windows: double-click start.cmd). This page continues when it is back.</p>
       ) : (
         lines.map(problem => (
           <p key={problem.key} className={PROBLEM}>
@@ -34,6 +34,7 @@ const PROBLEM = 'border-b bg-amber-50 px-4 py-2 text-amber-950 dark:bg-amber-950
 
 function ProblemLink({ of }: { of: string }) {
   if (of === 'tor_down') return <AppLink className="underline" href="/docs/using/alerts">What this means</AppLink>
+  if (of === 'blocklist_missing') return <AppLink className="underline" href="/crawler">Open the crawler page to load it</AppLink>
   if (of === 'crawler_paused') return <AppLink className="underline" href="/crawler">Open the crawler</AppLink>
   if (of === 'agents') return <AppLink className="underline" href="/agents">Open the agents</AppLink>
   return null

@@ -60,7 +60,7 @@ class Orchestrator:
         try:
             history = ChatModel.history(run) if run['chat_id'] else ()
             # Whose data may be read comes from the saved login, never from the question
-            context = Context(agent, run['model'], lambda steps: AgentModel.still_wanted(run, steps), run['requested_by'], history)
+            context = Context(agent, run['model'], lambda steps: AgentModel.still_wanted(run, steps, context.used), run['requested_by'], history)
             output = agent.module.run(context, run['input'])
             output['warnings'] = context.warnings
             AgentModel.finish(run, context, output)

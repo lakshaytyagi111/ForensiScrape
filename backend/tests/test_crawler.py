@@ -197,6 +197,7 @@ def test_missing_page_does_not_count_against_the_site(admin, crawler, db, tor):
 
 
 def test_redirect_to_another_site_is_not_followed(admin, crawler, db, tor):
+    db.execute("INSERT INTO blocked_hosts (host_md5) VALUES (UNHEX(MD5('x.onion')))")  # without a list no onion site is even considered
     tor.pages['a.test/'] = error(302, f'Location: http://{ONION}/x\r\n')
     add(admin, 'http://a.test/')
     start(admin)

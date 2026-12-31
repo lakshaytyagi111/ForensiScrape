@@ -2,6 +2,7 @@
 import re
 
 from app.agents.registry import AGENTS
+from app.models.settings_model import SettingsModel
 
 NAMES = {'investigator': 'investigator', 'triage': 'triage', 'forum_mapper': 'forum_mapper', 'forum-mapper': 'forum_mapper',
          'mapper': 'forum_mapper', 'linking': 'linking'}
@@ -25,4 +26,7 @@ def split_tag(message):
 
 
 def offered(is_admin):
-    return [{'name': name, 'does': does, 'example': example} for name, (does, example) in HELP.items() if is_admin or name not in ADMIN_ONLY]
+    hidden = set() if is_admin else set(ADMIN_ONLY)
+    if not SettingsModel.get()['account_comparison']:
+        hidden.add('linking')
+    return [{'name': name, 'does': does, 'example': example} for name, (does, example) in HELP.items() if name not in hidden]

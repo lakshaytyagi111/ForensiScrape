@@ -44,14 +44,14 @@ class WatchModel:
             cursor.execute(
                 """SELECT a.id, a.session_id, a.detail, a.seen, UNIX_TIMESTAMP(a.created_at) AS created_at, w.kind, w.value,
                           s.final_url AS url, s.title
-                   FROM alerts a JOIN watches w ON w.id = a.watch_id JOIN scraping_sessions s ON s.id = a.session_id
+                   FROM alerts a JOIN watches w ON w.id = a.watch_id JOIN visible_sessions s ON s.id = a.session_id
                    WHERE w.user_id = %s ORDER BY a.id DESC LIMIT 100""", (user_id,))
             return {'watches': watches, 'alerts': list(cursor.fetchall())}
 
     @staticmethod
     def unseen(user_id):
         with get_db_connection() as conn, conn.cursor() as cursor:
-            cursor.execute("""SELECT COUNT(*) AS n FROM alerts a JOIN watches w ON w.id = a.watch_id
+            cursor.execute("""SELECT COUNT(*) AS n FROM alerts a JOIN watches w ON w.id = a.watch_id JOIN visible_sessions s ON s.id = a.session_id
                               WHERE w.user_id = %s AND a.seen = 0""", (user_id,))
             return cursor.fetchone()['n']
 
@@ -68,13 +68,14 @@ class WatchModel:
         with get_db_connection() as conn, conn.cursor() as cursor:
             cursor.execute("""UPDATE scrape_jobs j SET j.watched = 1 WHERE j.watched = 0 AND j.status = 'done'
                               AND NOT EXISTS (SELECT 1 FROM watches w WHERE w.user_id = j.user_id)""")
-            cursor.execute("""UPDATE crawl_captures c JOIN scraping_sessions s ON s.id = c.session_id SET c.watched = 1
-                              WHERE c.watched = 0 AND NOT EXISTS (SELECT 1 FROM watches w WHERE w.user_id = s.user_id)""")
+            # Hidden pages too, or they would be looked at forever
+            cursor.execute("""UPDATE crawl_captures c SET c.watched = 1 WHERE c.watched = 0 AND NOT EXISTS (
+                                  SELECT 1 FROM visible_sessions s JOIN watches w ON w.user_id = s.user_id WHERE s.id = c.session_id)""")
             cursor.execute("""(SELECT 'scrape_jobs' AS source, id AS row_id, user_id, session_id FROM scrape_jobs
                                WHERE watched = 0 AND status = 'done' ORDER BY updated_at LIMIT %s)
                               UNION ALL
                               (SELECT 'crawl_captures', c.session_id, s.user_id, c.session_id FROM crawl_captures c
-                               JOIN scraping_sessions s ON s.id = c.session_id WHERE c.watched = 0 ORDER BY c.session_id LIMIT %s)""",
+                               JOIN visible_sessions s ON s.id = c.session_id WHERE c.watched = 0 ORDER BY c.session_id LIMIT %s)""",
                            (limit, limit))
             pages = list(cursor.fetchall())
         found = 0

@@ -6,6 +6,9 @@ import { watchJob } from '../services/socket'
 
 /** GET /scrap/jobs/<id>/result */
 export type ScrapeResult = {
+  session_id: number
+  final_url: string
+  fetched_at: string
   html_content: {
     title: string | null
     redirects: { url: string }[]

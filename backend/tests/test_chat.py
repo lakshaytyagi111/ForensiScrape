@@ -220,6 +220,7 @@ def test_agents_can_be_tagged(client, admin, db, ollama, work):
     from tests.test_agents import verdict
     add_site(db, 'a.test', 'Night Owl forum')
     assert [a['name'] for a in client(2).get('/chats').json['data']['agents']] == ['investigator']
+    admin.put('/admin/settings', json={'account_comparison': True})  # off by default
     assert len(admin.get('/chats').json['data']['agents']) == 4
     assert 'administrators' in ask(client(2), '@triage a.test', status=403)
     assert 'Name a site' in ask(admin, '@triage unknown.test', status=400)
@@ -274,6 +275,13 @@ def test_people_are_told_about_problems_at_once(client, db, ollama, work):
     ollama.before = lambda: db.execute('UPDATE agent_settings SET enabled = 0')
     work(step('list_pages', 'all'), reply())
     assert 'switched off' in turns(client(), chat)[1]['error']
+
+
+def test_the_page_can_say_that_the_chat_is_switched_off(client, db):
+    db.execute('UPDATE agent_settings SET enabled = 1')
+    assert client().get('/chats').json['data']['enabled'] is True
+    db.execute('UPDATE agent_settings SET enabled = 0')
+    assert client().get('/chats').json['data']['enabled'] is False
 
 
 def test_a_crashed_model_gets_a_second_chance(client, db, work):

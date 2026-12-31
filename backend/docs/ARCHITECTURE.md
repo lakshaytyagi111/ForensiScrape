@@ -49,7 +49,8 @@ flowchart LR
   scrape of the same address again marks the older failure as seen, so there is at most one per address. Failures from before
   migration 010 stay quiet.
 - **`tor_down`** (everybody) appears when `down_since` is more than 30 seconds ago. A site that does not answer never causes it.
-- **`crawler_paused`** (number of sites paused after failures) and **`agents`** (no model) are for administrators.
+- **`crawler_paused`** (number of sites paused after failures), **`agents`** (no model), **`blocklist_missing`** (no abuse list, so no
+  onion site is opened) and **`pages_reported`** (reports waiting for a decision) are for administrators.
 
 The page asks every 15 seconds while its tab is visible (`frontend/src/services/alerts.ts`, one loop for all pages), so `GET /alerts` is left
 out of the request log. It marks only failures that it has shown.
@@ -85,7 +86,8 @@ number of workers. Pausing and resuming, or a restart, does not shorten the wait
 | Links that do something | Login, logout, delete, vote, cart, reply and similar are never opened |
 
 Stop terms are searched in title, description, headings, and the text of links to other sites. A match blocks the
-site and nothing of that page is saved. This is a coarse filter: pages without such words in those places get through.
+site and nothing of that page is saved. Scrapes of users are checked too (`stop_terms_for_users`): the page is not saved, but the site is not
+blocked, because users could then block sites. The default terms are English. This is a coarse filter: pages without such words in those places get through.
 
 The crawler uses its own Tor circuits. It sends the headers of Tor Browser, so a site cannot recognise it by name; the
 rules for `User-agent: *` are the ones it follows.
@@ -290,13 +292,48 @@ questions. `gemma4-6gb` and `qwen3:8b` passed the same checks. Far too few to cl
 
 ### Sites that are never opened
 
-`blocklist.py` holds Ahmia's public list of onion sites with abuse material, as MD5 hashes only. Every request through Tor is
-checked, redirects included, and such sites are not even written to the crawler's directory. The comparison happens here, so
-nobody learns what we look at. An administrator loads the list on the Crawler page; until then nothing is blocked. A download
-of less than half the old size is refused.
+`blocklist.py` refuses two kinds of sites, before every request through Tor, redirects included:
+
+- **On an abuse list**, as MD5 hashes only: Ahmia's public list, or one that an administrator uploads (`blocked_hosts.source`). Such sites are
+  not even written to the crawler's directory. The comparison happens here, so nobody learns what we look at. A download of less than
+  half the old size is refused. An upload with a wrong line is refused by its line number: the line could be a readable address.
+- **Blocked here**, by an administrator, a stop term or an approved proposal (`crawl_sites.status`). This counts for users' scrapes too.
+
+Subdomains and ports belong to their site. With `require_blocklist` (on by default) no onion site is opened before a list is loaded. The
+state is kept in memory for ten minutes and read again after every change in this process. While a page is saved, the database is asked
+again, so a site blocked during the request leaves nothing behind.
+
+## Hidden pages
+
+Any user can report a page (20 a day). It is hidden at once for everybody, until an administrator decides. Nothing is deleted.
+
+- **One rule for reading:** every query reads the view `visible_sessions`, never `scraping_sessions`. A test searches the code for the table
+  name. Rows found through other tables (`page_fingerprints`, `alerts`, ...) must be joined with the view.
+- **`removed_pages`** has a row per page that is or was hidden: `hidden`, or `kept` if an administrator checked it and it is visible. `reason`
+  is `report`, `admin`, `blocked_site` or `blocklist`. Blocking a site hides its pages in the same transaction, those checked before too.
+  Unblocking brings none back: an administrator restores them one by one.
+- **A person judges a page, not one saved version.** The decision covers every version of the address and every copy of the content (body or
+  `content_sha256`), and `url_hash`, `body_sha256` and `content_sha256` keep both from coming back. Pages hidden because of their site have no
+  hashes, else the default page of a web server would be refused everywhere.
+- **Copies in answers and cases:** `Context.used` collects every page an agent saw, also through earlier answers, and saves it in `run_pages`
+  before each model call; `case_item_pages` does it for cases. If one is hidden, the answer or entry shows "This used a page that was
+  removed" instead, until the page is restored. A running task ends before its next step. A lookup that shows text without a page number as its source must
+  call `context.use()`. `backfill.fill_page_links()` finds the pages of older answers once, by the numbers they name.
+- **Races:** whoever saves a page first takes shared locks: the user, the entry of its site and its parents in `crawl_sites` (or the gap where it
+  would be), the abuse list, and the three hashes in `removed_pages`. Blocking and reporting write there, so they wait and then find the new page.
+  A deadlock between two reports is tried again.
+- **`RemovalModel.sweep()`** runs every ten minutes and after each new list: pages of listed sites, and copies that were too many (2,000 at once).
+- **Administrators see** number, host, reason, names and dates (`GET /admin/removed`), never title, address or content.
+
+Known limits: a link text or the address of a site that was first seen on a hidden page stays in the crawler's directory. An old answer that repeats
+a page without naming its number is not found. Copies are recognised only if the content is the same, not if it is similar.
+
+## Comparing accounts
 
 `linking` calls a shared wallet, e-mail or PGP key strong only if no other account on the two forums posted it, however few posts that
 account has. Others are listed apart (`common_identifiers`). It sees at most the 100 newest saved pages of each forum.
+
+It works only if `account_comparison` is on: off in a new installation, on after an update if forums were mapped already.
 
 `linking` reads saved pages. Live lookup of accounts, and activity by time of day, are not built.
 
@@ -345,7 +382,7 @@ but can change their own limits. Every change is logged.
 | The same address again while it still waits or runs | No: it is the same job |
 | Several attempts of one scrape | Once |
 | Failed after the site was contacted, or given up after crashes | Yes |
-| Blocked by the abuse list before the first contact, or Tor was away until the end | No, unless an earlier attempt reached the site |
+| Refused before the first contact (abuse list, blocked site, removed page), or Tor was away until the end | No, unless an earlier attempt reached the site |
 
 Never counted: the crawler (it belongs to the installation and has its own limits per day and site), loading the abuse list, watches (they
 only compare pages that are saved anyway), reading saved pages, and tasks that administrators give to agents outside the chat (a daily
@@ -379,6 +416,9 @@ calculated on request, never stored.
   `scraping_sessions` and its `scraped_*` tables. Rebuilt from the queries in the code, because the original definition
   was lost. Existing tables are left as they are.
 - `001_scrape_jobs.sql`: the queue.
+- `013_removed_pages.sql`: `removed_pages`, `run_pages`, `case_item_pages`, the view `visible_sessions`, `blocked_hosts.source`, three settings,
+  and `install_settings.page_links_filled`. **A migration that adds a column to `scraping_sessions` must create the view again** (a test checks
+  it). The database user needs CREATE VIEW, which "all privileges on this database" includes.
 - `012_limits.sql`: four columns of `install_settings`, `user_limits`, `scrape_jobs.counted`, `users.questions_day` and `questions_today`.
   `scrape_jobs.api_key_id` may be NULL.
 - `011_saved_copy.sql`: `page_captures.removed_data` and `saved_sha256`.
@@ -393,7 +433,7 @@ calculated on request, never stored.
 - `002_page_fingerprints.sql`: `page_captures`, `page_fingerprints` (readable values), `similarity_index`.
 
 `app/migrate.py` uses a connection of its own that waits up to an hour for one statement. Until it is done, every request except
-`/health/*` gets 503 with `code: "updating"`, because new code would ask for columns that do not exist yet.
+`/health/*` gets 503 with `code: "updating"` (`failed` says whether the update stopped), because new code would ask for columns that do not exist yet.
 
 Tables in 001 and 002 have no foreign keys, because an older database may use another id type. Deleting a session must
 therefore delete its rows there too; index rows that point to a deleted session are harmless. Saving reads the real

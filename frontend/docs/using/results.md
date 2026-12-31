@@ -43,6 +43,10 @@ means that the page was saved before comparison existed: scrape it again to comp
 
 All of these are leads. Look at the shared values before you draw a conclusion.
 
+## Old summaries
+
+Pages saved by old versions can have an *Old summary by a language model*. It is a lead, not a finding, and nobody checked it.
+
 ## Long pages
 
 Lists show 100 entries at first. **Show 100 more** adds the next ones.

@@ -8,9 +8,11 @@ from app.middlewares.auth_required import login_required
 from app.models.agent_model import AgentModel
 from app.models.crawl_model import CrawlModel
 from app.models.job_model import JobModel
+from app.models.removal_model import RemovalModel
 from app.models.watch_model import WatchModel
 from app.routes.admin_routes import Invalid, body, invalid, ok
 from app.services.orchestrator import orchestrator
+from app.utils.blocklist import blocklist
 
 alert_bp = Blueprint('alerts', __name__)
 alert_bp.register_error_handler(Invalid, invalid)
@@ -27,6 +29,12 @@ def _tor():
 
 
 def _for_admins():
+    if blocklist.missing():
+        yield 'blocklist_missing', 'The abuse list is not loaded, so no onion site is opened. Load it on the Crawler page', None
+    reported = RemovalModel.count_waiting()
+    if reported:
+        pages = '1 reported page waits' if reported == 1 else f'{reported} reported pages wait'
+        yield 'pages_reported', f'{pages} for your decision', None
     paused = CrawlModel.count_paused_by_failures()
     if paused:
         sites = '1 site was' if paused == 1 else f'{paused} sites were'

@@ -1,7 +1,9 @@
 import json
 
 from app.db_pool import get_db_connection, transaction
+from app.models.agent_model import without_removed
 from app.models.limit_model import LimitModel
+from app.models.removal_model import RemovalModel
 
 ACTIVE_PER_USER = 2  # not a setting: more would only wait, because one task runs at a time
 
@@ -71,17 +73,19 @@ class ChatModel:
             cursor.execute(
                 """SELECT id, agent, input, status, steps, output, error, UNIX_TIMESTAMP(created_at) AS created_at
                    FROM agent_runs WHERE chat_id = %s ORDER BY id DESC LIMIT 100""", (chat_id,))
-            chat['turns'] = [_turn(row) for row in reversed(cursor.fetchall())]
+            chat['turns'] = _turns(cursor)
             return chat
 
     @staticmethod
     def history(run):
-        """The investigator's finished turns before this one, for the model"""
+        """The investigator's finished turns before this one, for the model, with the `pages` they used"""
         with get_db_connection() as conn, conn.cursor() as cursor:
             cursor.execute("""SELECT id, input, status, steps, output, error FROM agent_runs
                               WHERE chat_id = %s AND requested_by = %s AND id < %s AND status = 'answered' AND agent = 'investigator' ORDER BY id DESC LIMIT 4""",
                            (run['chat_id'], run['requested_by'], run['id']))
-            return [_turn(row) for row in reversed(cursor.fetchall())]
+            turns = _turns(cursor)
+            pages = RemovalModel.pages_of_runs(cursor, [turn['id'] for turn in turns])
+            return [{**turn, 'pages': () if turn['removed'] else pages[turn['id']]} for turn in turns]
 
     @staticmethod
     def stop(user_id, chat_id):
@@ -99,8 +103,13 @@ class ChatModel:
             return True
 
 
-def _turn(row):
-    row['question'] = json.loads(row.pop('input'))['question']
-    for name in ('steps', 'output'):
-        row[name] = json.loads(row[name]) if row[name] else None
-    return row
+def _turns(cursor):
+    """The rows just read, newest first, as turns in the order of the talk"""
+    rows = list(reversed(cursor.fetchall()))
+    removed = RemovalModel.affected_runs(cursor, [row['id'] for row in rows])
+    for row in rows:
+        row['question'] = json.loads(row.pop('input'))['question']
+        for name in ('steps', 'output'):
+            row[name] = json.loads(row[name]) if row[name] else None
+        without_removed(row, removed)
+    return rows

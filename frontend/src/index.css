@@ -19,7 +19,7 @@
     --secondary-foreground: 0 0% 9%;
     
     --muted: 0 0% 96.1%;
-    --muted-foreground: 0 0% 45.1%;
+    --muted-foreground: 0 0% 43%;
     
     --accent: 0 0% 96.1%;
     --accent-foreground: 0 0% 9%;
@@ -32,7 +32,7 @@
     --link: 221 83% 53%;
     
     --border: 0 0% 89.8%;
-    --input: 0 0% 89.8%;
+    --input: 0 0% 55%;
     --ring: 221 83% 53%;
     
     --radius: 0.5rem;
@@ -65,7 +65,7 @@
     --link: 263 90% 78%;
     
     --border: 217.2 32.6% 17.5%;
-    --input: 217.2 32.6% 17.5%;
+    --input: 217 20% 45%;
     --ring: 263 90% 78%;
   }
 

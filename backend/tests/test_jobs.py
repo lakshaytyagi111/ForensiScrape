@@ -1,4 +1,7 @@
+import sys
+import threading
 import time
+from datetime import datetime
 
 import gevent
 import pymysql
@@ -52,6 +55,10 @@ def test_scrape_end_to_end(client, worker, db, tor):
     run_next(worker, db)
     assert status(me, job_id)['status'] == 'done'
     result = me.get(f'/scrap/jobs/{job_id}/result').json['data']
+    db.execute('SELECT session_id FROM scrape_jobs')
+    assert result['session_id'] == db.fetchone()['session_id'] and result['final_url'] == 'http://shop.test/'
+    capture = me.get(f"/scrap/my-scraps/{result['session_id']}/{result['final_url']}").json['data']['capture']
+    assert result['fetched_at'] == capture['fetched_at']
     assert result['html_content']['title'] == 'Shop' and result['html_content']['meta_description'] == 'd'
     assert result['html_content']['content'] == SHOP.decode()
     assert result['crypto_addresses']['crypto_addresses'] == {'bitcoin': [BTC]}
@@ -73,7 +80,11 @@ def test_second_user_gets_the_saved_scrape(client, worker, db, tor):
     run_next(worker, db)
     job = status(other, job_id)
     assert job['status'] == 'done' and job['reused'] and not tor.seen
-    assert other.get(f'/scrap/jobs/{job_id}/result').status_code == 200
+    copy = other.get(f'/scrap/jobs/{job_id}/result').json['data']
+    db.execute('SELECT id FROM scraping_sessions')
+    assert db.fetchall() == [{'id': copy['session_id']}]  # with the time of the first scrape
+    db.execute('DELETE FROM page_captures')  # as for pages saved before it existed
+    assert datetime.fromisoformat(other.get(f'/scrap/jobs/{job_id}/result').json['data']['fetched_at']).tzinfo
     assert len(other.get('/scrap/my-scraps').json['data']) == 1
 
     fresh = submit(other, force_refresh=True)
@@ -307,11 +318,29 @@ def test_jobs_are_private(client):
     assert client(2).get(f'/scrap/jobs/{job_id}').status_code == 404
 
 
-def test_background_loops_finish_queued_work(client, worker, tor):
+@pytest.fixture
+def running(worker, monkeypatch):
+    """The worker with its loops. They are ended afterwards, or they would take the jobs of later tests"""
+    from app.models.job_model import JobModel
+    from app.services import scrape_worker
+    monkeypatch.setattr(scrape_worker, 'MAINTENANCE_SECONDS', 0.2)
+    before = set(threading.enumerate())
+    worker.start()
+    threads = set(threading.enumerate()) - before
+    yield worker
+    for name in ('claim', 'renew_leases'):  # the first thing each loop does. sys.exit() ends only its thread
+        monkeypatch.setattr(JobModel, name, lambda *_: sys.exit())
+    worker.wake()
+    for thread in threads:
+        thread.join(10)
+    assert not any(thread.is_alive() for thread in threads)
+
+
+@pytest.mark.filterwarnings('ignore::pytest.PytestUnhandledThreadExceptionWarning')  # the sys.exit() above
+def test_background_loops_finish_queued_work(client, running, tor):
     tor.pages['shop.test'] = SHOP
     me = client()
     jobs = [submit(me, f'http://shop.test/{i}') for i in range(4)]
-    worker.start()
     deadline = time.monotonic() + 20
     while time.monotonic() < deadline and any(status(me, j)['status'] != 'done' for j in jobs):
         gevent.sleep(0.2)

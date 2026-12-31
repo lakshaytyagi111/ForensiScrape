@@ -4,6 +4,7 @@ from app.config import Config
 from app.db_pool import get_db_connection, transaction
 from app.errors import QueueFull
 from app.models.limit_model import LimitModel
+from app.models.removal_model import RemovalModel
 from app.models.site_model import SiteModel
 from app.utils.url_utils import url_hash
 
@@ -27,7 +28,7 @@ class JobModel:
         """
         Queue a scrape and return its id. Repeating a request that is still active returns the same job.
 
-        Raises LimitReached or QueueFull. cursor: to do it in the transaction of the caller. An API key is not needed.
+        Raises PageRemoved, LimitReached or QueueFull. cursor: to do it in the transaction of the caller. An API key is not needed.
         """
         if cursor is None:
             with transaction() as conn, conn.cursor() as cursor:
@@ -42,6 +43,7 @@ class JobModel:
         active = cursor.fetchone()
         if active:
             return active['id']
+        RemovalModel.refuse_address(url, cursor)
 
         LimitModel.check_scrape(cursor, user_id)
         cursor.execute("SELECT COUNT(*) AS n FROM scrape_jobs WHERE status IN ('queued', 'running')")
@@ -99,7 +101,7 @@ class JobModel:
         with get_db_connection() as conn, conn.cursor() as cursor:
             cursor.execute(
                 f"""SELECT j.session_id FROM scrape_jobs j
-                    JOIN scraping_sessions s ON s.id = j.session_id
+                    JOIN visible_sessions s ON s.id = j.session_id
                     WHERE j.url_hash = %s AND j.status = 'done' AND j.reused = 0
                       AND j.updated_at > NOW() - INTERVAL {Config.SCRAPE_REUSE_HOURS} HOUR
                     ORDER BY j.updated_at DESC LIMIT 1""", (job['url_hash'],))
@@ -132,8 +134,9 @@ class JobModel:
 
     @staticmethod
     def finish_with_page(job, page):
-        """Save the page and mark the job done in one transaction: both happen or neither does"""
+        """Save the page and mark the job done in one transaction: both happen or neither does. May raise ScrapeRefused"""
         with transaction() as conn, conn.cursor() as cursor:
+            RemovalModel.refuse_saving(cursor, job['user_id'], page)
             session_id = SiteModel.insert_session(cursor, job['user_id'], job['api_key_id'], job['url'], page)
             JobModel._update_claimed(
                 job, "status = 'done', message = 'Analysis complete', session_id = %s", (session_id,), cursor)

@@ -118,7 +118,7 @@ export default function Cases() {
       {failed && <LoadFailed what={failed.id ? 'the case' : 'your cases'} error={failed.error} onRetry={() => show(failed.id)} />}
       {!open && (
         <>
-          <p className="text-muted-foreground">A case collects answers, pages and notes. Only you can see it. Its report can be read without this system.</p>
+          <p className="text-muted-foreground">A case collects answers, pages and notes. Other users and administrators cannot open it in the app. Its report can be read without this system.</p>
           <form className="flex gap-2" onSubmit={e => { e.preventDefault(); create() }}>
             <Input required maxLength={150} placeholder="Name of a new case" aria-label="Name of a new case" value={title} onChange={e => setTitle(e.target.value)} />
             <Button type="submit">Create</Button>
