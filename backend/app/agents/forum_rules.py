@@ -95,7 +95,8 @@ def outline(soup, lines=140):
                     result.append(f"{' ' * level}... {total[name] - 2} more like {name}")
                 continue
             own = ' '.join(' '.join(s for s in child.find_all(string=True, recursive=False)).split())
-            result.append(f"{' ' * level}{name}{' "' + own[:40] + '"' if own else ''}")
+            shown = f' "{own[:40]}"' if own else ''
+            result.append(f"{' ' * level}{name}{shown}")
             if level < 14:
                 visit(child, level + 1)
     visit(soup.body or soup, 0)
