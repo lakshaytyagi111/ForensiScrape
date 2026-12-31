@@ -1,0 +1,49 @@
+# Reading a saved page
+
+Open **My Scraps** and choose a page. The dashboard also lists the last five.
+
+## Addresses
+
+Addresses of pages and pictures can only be copied, not opened from here. **Open addresses only in Tor Browser.** A normal
+browser shows your own address to the site. See [Working safely](../help/safety.md).
+
+E-mail addresses that were written in a disguised way are rebuilt by the app and listed apart as *possible addresses*. The
+result can be wrong, so check them on the page.
+
+## Provenance
+
+This is the proof of what was received:
+
+- **Fetched (UTC)**: when
+- **SHA-256 of the page as received**: a hash of the exact bytes. If one byte changed, the hash would be different
+- **Response headers**: what the server said about itself
+
+It proves what your installation received. It does not prove who runs the site or that its content is true.
+
+## Related sites
+
+The page is compared with all saved pages. The label tells you what was found:
+
+| Label | Meaning |
+|---|---|
+| Possible mirror | Looks the same and shares contact or payment details. A clone can copy these too |
+| Possible clone | Looks the same but has other payment details or another PGP key. Typical of phishing copies |
+| Same content | The text is nearly the same. Nothing was found about who runs it |
+| Possible same operator | Looks different but shares contact or payment details |
+
+**Same structure, other content** lists sites built the same way. That often only means that they use the same software.
+
+*Not comparable* means that one of the two pages has no data for this comparison, mostly because it is too small. *Not compared*
+means that the page was saved before comparison existed: scrape it again to compare it.
+
+All of these are leads. Look at the shared values before you draw a conclusion.
+
+## Long pages
+
+Lists show 100 entries at first. **Show 100 more** adds the next ones.
+
+## Next
+
+**Save to case** keeps the page in one of your [cases](cases.md). This works for pages from your own scrapes.
+
+**Ask the investigator about this page** opens the [chat](chat.md) with the page number filled in.

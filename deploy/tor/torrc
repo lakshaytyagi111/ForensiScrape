@@ -1,0 +1,7 @@
+# Only the other containers can reach this port: it is not published
+SocksPort 0.0.0.0:9050
+SocksPolicy accept private:*
+SocksPolicy reject *
+ClientOnly 1
+DataDirectory /var/lib/tor
+Log notice stdout

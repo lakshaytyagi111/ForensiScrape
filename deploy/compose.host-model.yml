@@ -1,0 +1,16 @@
+# Uses the Ollama that runs on this computer outside Docker. For macOS, where containers cannot use the graphics chip.
+# In .env:  COMPOSE_FILE=compose.yml:deploy/compose.host-model.yml
+# Do not start the profile "model" as well.
+
+services:
+  host-model:  # passes requests on to one port of this computer, and nothing else
+    image: nginxinc/nginx-unprivileged:1.30.6-alpine@sha256:f5116ed4606f3eb015dd4a8e28cb9b351476dc0ad4bc6e9f93b19cec130cdf03
+    restart: unless-stopped
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    volumes:
+      - ./deploy/host-model.conf:/etc/nginx/conf.d/default.conf:ro,z
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    networks:
+      inside: {aliases: [ollama]}
+      outside: {}

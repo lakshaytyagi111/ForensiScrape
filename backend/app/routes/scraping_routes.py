@@ -1,0 +1,160 @@
+# routes/scraping_routes.py
+import pymysql
+from flask import Blueprint, jsonify, request, session
+from flask_socketio import disconnect, join_room
+
+from app.errors import DatabaseUnavailable, QueueFull, ScrapeFailed
+from app.extensions import socketio
+from app.middlewares.auth_required import load_user, login_required
+from app.models.api_model import ApiModel
+from app.models.fingerprint_model import FingerprintModel
+from app.models.gemini_model import GeminiKeyModel
+from app.models.job_model import JobModel
+from app.models.site_model import SiteModel
+from app.services.scrape_worker import job_room, scrape_worker
+from app.utils.url_utils import normalise_url
+
+scrap_bp = Blueprint('scrapper', __name__)
+
+
+def register_socket_handlers():
+    @socketio.on('connect')
+    def handle_connect():
+        """False rejects the connection. The page polls as well, so an outage only makes it slower"""
+        try:
+            return load_user() is not None
+        except (DatabaseUnavailable, pymysql.Error):
+            return False
+
+    @socketio.on('join_job')
+    def handle_join_job(job_id):
+        """Get live updates for one of your own jobs"""
+        user = load_user()
+        if not user:
+            disconnect()  # also ends the updates of jobs joined earlier
+        elif isinstance(job_id, str) and JobModel.get(job_id, user['id']):
+            join_room(job_room(job_id))
+
+
+@scrap_bp.route('/scrap')
+@login_required
+def scrap():
+    user_id = session['user_id']
+    return jsonify({
+        'success': True,
+        'message': 'scrap index data',
+        'data': {
+            'api_keys': ApiModel.get_active_api_keys_by_user_id(user_id),
+            'gemini_api_key': GeminiKeyModel.get_by_user(user_id)
+        }
+    })
+
+
+@scrap_bp.route('/scrap/jobs', methods=['POST'])
+@login_required
+def create_job():
+    """Queue a scrape. The client then follows it with GET /scrap/jobs/<id>."""
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify({'success': False, 'error': 'A JSON body is required'}), 400
+
+    api_key_id = ApiModel.get_valid_key_id(data.get('api_key_key'), session['user_id'])
+    if not api_key_id:
+        return jsonify({'success': False, 'error': 'The API key is invalid or has expired'}), 403
+    try:
+        url = normalise_url(data.get('url'))
+        job_id = JobModel.create(session['user_id'], api_key_id, url, data.get('force_refresh') is True)
+    except ScrapeFailed as e:
+        return jsonify({'success': False, 'error': str(e)}), 400
+    except QueueFull as e:
+        return jsonify({'success': False, 'error': str(e)}), 429
+
+    scrape_worker.wake()
+    return jsonify({'success': True, 'data': {'job_id': job_id}}), 202
+
+
+@scrap_bp.route('/scrap/jobs/<string:job_id>', methods=['GET'])
+@login_required
+def job_status(job_id):
+    job = JobModel.get(job_id, session['user_id'])
+    if not job:
+        return jsonify({'success': False, 'error': 'Scrape not found'}), 404
+    return jsonify({'success': True, 'data': job})
+
+
+@scrap_bp.route('/scrap/jobs/<string:job_id>/result', methods=['GET'])
+@login_required
+def job_result(job_id):
+    job = JobModel.get(job_id, session['user_id'])
+    saved = SiteModel.get_session(job['session_id']) if job and job['status'] == 'done' else None
+    if not saved:
+        return jsonify({'success': False, 'error': 'No result for this scrape'}), 404
+
+    page = saved['session_data']
+    summary = page['content_summary'] or {}
+    crypto = {}
+    for row in saved['crypto_addresses']:
+        crypto.setdefault(row['crypto_type'], []).append(row['address'])
+
+    def mails(kind):
+        return [e['email'] for e in saved['emails'] if e['email_type'] == kind]
+
+    return jsonify({'success': True, 'data': {
+        'html_content': {
+            'title': page['title'],
+            'redirects': [{'url': r['redirect_url']} for r in saved['redirects']],
+            'favicon': page['favicon_url'],
+            'meta_description': summary.get('meta_description'),
+            'content': SiteModel.decompress_html(page['soup_data']) if page['soup_compressed'] else '',
+        },
+        'images_data': {'images': [{'url': i['image_url'], 'alt': i['alt_text']} for i in saved['images']]},
+        'mail': {'regular_mails': mails('regular'), 'maybe_mails': mails('maybe')},
+        'urls': {'urls': [{'url': u['url'], 'text': u['url_text']} for u in saved['urls']]},
+        'crypto_addresses': {'crypto_addresses': crypto},
+    }})
+
+
+@scrap_bp.route('/scrap/my-scraps', methods=['GET'])
+@login_required
+def my_scraps():
+    """Everything by default. ?limit=50 returns one page; pass its next_before as ?before= for the next.
+    &latest=1 lists each address once."""
+    try:
+        limit, before = (int(request.args[k]) if k in request.args else None for k in ('limit', 'before'))
+    except ValueError:
+        return jsonify({'success': False, 'error': 'limit and before must be numbers'}), 400
+    if limit is None:
+        return jsonify({'success': True, 'message': 'my scraps',
+                        'data': SiteModel.list_for_user(session['user_id'], before=before)})
+    limit = min(max(limit, 1), 100)
+    rows = SiteModel.list_for_user(session['user_id'], limit=limit + 1, before=before, latest='latest' in request.args)
+    more = len(rows) > limit
+    rows = rows[:limit]
+    return jsonify({'success': True, 'message': 'my scraps', 'data': rows,
+                    'next_before': rows[-1]['id'] if more else None})
+
+
+@scrap_bp.route('/scrap/my-scraps/<int:session_id>/<path:url>', methods=['GET'])
+@login_required
+def scrap_information(url, session_id):
+    data = SiteModel.get_session(session_id, final_url=url)
+    if not data:
+        return jsonify({'success': False, 'message': 'Session not found'}), 404
+    data['session_data']['soup_data'] = None  # large, and this page does not show it
+    data['capture'] = FingerprintModel.get_capture(session_id)
+    menu = SiteModel.menu_links(session_id)
+    for link in data['urls']:
+        link['in_menu'] = link['url'] in menu
+    return jsonify({'success': True, 'message': 'scrap session data', 'data': data})
+
+
+@scrap_bp.route('/scrap/related/<int:session_id>/<path:url>', methods=['GET'])
+@login_required
+def related_sites(url, session_id):
+    """Other addresses that may be the same site, a clone of it, or run by the same people"""
+    if not SiteModel.exists(session_id, url):
+        return jsonify({'success': False, 'error': 'Session not found'}), 404
+    # A layout in common says nothing about the content or the owner, so it is a list of its own
+    related = [site for site in FingerprintModel.find_related(session_id) if site['relation'] != 'same_template']
+    structure = FingerprintModel.find_same_structure(session_id, without={site['host'] for site in related})
+    return jsonify({'success': True, 'data': related, 'structure': structure})

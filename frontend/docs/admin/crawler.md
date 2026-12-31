@@ -1,0 +1,42 @@
+# The crawler
+
+For administrators. The crawler visits approved sites by itself, follows links inside each site, and collects new onion
+addresses for you to review. It is off until you press **Start**.
+
+## Before the first run
+
+1. **Load the list from Ahmia**, so that known abuse sites are never opened.
+2. Check the **Stop terms**. A site with one of them in a title or heading is blocked, and that page is not saved.
+3. Set the hours and the number of requests per day. The start value is 2,000.
+
+## Add sites
+
+Enter addresses under **Add sites**. They are approved at once. Then press **Start**. Addresses that were refused stay in
+the box, each with its reason below.
+
+| Status | Meaning |
+|---|---|
+| discovered | Found through a link. Never visited until you approve it |
+| approved | Is visited |
+| paused | Stopped by you, or after repeated failures |
+| blocked | Is never visited |
+
+## Limits for each site
+
+Open a site in the directory to change them:
+
+| Limit | Start value |
+|---|---|
+| Link depth | 2 |
+| Pages at most | 100 |
+| Seconds between requests | 15, and at least 5 |
+| Visit again after hours | 0, which means once |
+
+A site gets one request at a time. If it is slow, the crawler waits longer by itself. The site's `robots.txt` is respected by default.
+
+## Good to know
+
+- Pages from the crawler belong to the administrator who approved the site. Only that person's chat can read them.
+- The crawler never logs in, sends forms, solves captchas or follows a redirect to another site.
+- **Activity** shows who changed what.
+- Never approve a site only because it was found. Read its name and link text first.

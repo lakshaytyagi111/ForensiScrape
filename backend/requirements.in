@@ -1,0 +1,16 @@
+flask
+flask-socketio
+gevent
+gevent-websocket
+requests[socks]
+beautifulsoup4
+charset-normalizer
+python-dotenv
+pymysql
+cryptography
+bcrypt
+pycryptodome
+numpy
+colorama
+# not used directly; older versions have known vulnerabilities
+soupsieve>=4

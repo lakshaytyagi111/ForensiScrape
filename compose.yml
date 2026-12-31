@@ -1,0 +1,200 @@
+# The whole installation:  docker compose up -d
+# How to use it: frontend/docs/getting-started/install-docker.md. Why it is built this way: backend/docs/ARCHITECTURE.md
+#
+# Needs Docker Compose 2.24 or newer. Images are fixed by their digest, so everybody runs the same ones.
+
+name: forensiscrape  # fixed: with the name of the folder, renaming it would start with an empty database
+
+x-service: &service
+  restart: unless-stopped
+  security_opt: ["no-new-privileges:true"]
+  logging: &logging
+    driver: json-file
+    options: {max-size: 10m, max-file: "3"}
+
+# Runs once and ends. Root, but without a network and with three rights only
+x-tool: &tool
+  security_opt: ["no-new-privileges:true"]
+  cap_drop: [ALL]
+  cap_add: [CHOWN, DAC_OVERRIDE, FOWNER]
+  logging: *logging
+
+x-backend-build: &backend-build
+  context: .
+  dockerfile: backend/Dockerfile
+
+# These services look up each other only. An older Docker would pass other names on to the internet, even from `inside`
+x-no-dns: &no-dns ["127.0.0.1"]
+
+x-database: &database
+  DB_HOST: db
+  DB_NAME: forensiscrape
+  DB_USER: forensiscrape
+
+services:
+  init:  # makes the passwords and keys, once
+    <<: *tool
+    build: *backend-build
+    command: ["python", "-m", "app.make_secrets"]
+    user: "0"
+    network_mode: none
+    read_only: true
+    volumes:
+      - secrets:/secrets
+      - db_secrets:/db_secrets
+      - db_data:/db_data:ro  # only to see whether there is a database already
+
+  db:
+    <<: *service
+    image: &mariadb mariadb:11.4.14@sha256:a106fece95d9c406df814614fb6c7922df0687a04b38810c794223e12758eca0
+    command: ["--max-allowed-packet=64M"]
+    environment:
+      MARIADB_DATABASE: forensiscrape
+      MARIADB_USER: forensiscrape
+      MARIADB_PASSWORD_FILE: /run/db_secrets/db_password
+      MARIADB_ROOT_PASSWORD_FILE: /run/db_secrets/db_root_password
+      MARIADB_ROOT_HOST: localhost  # root only from inside this container
+      TZ: ${TZ:-UTC}  # the same as in the backend: times are saved without a zone
+    volumes:
+      - db_data:/var/lib/mysql
+      - db_secrets:/run/db_secrets:ro
+    networks: [inside]
+    dns: *no-dns
+    stop_grace_period: 1m
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+      start_period: 3m
+    depends_on:
+      init: {condition: service_completed_successfully}
+
+  tor:  # the only way to the internet
+    <<: *service
+    build: ./deploy/tor
+    cap_drop: [ALL]
+    volumes:
+      - tor_data:/var/lib/tor  # keeps the entry guards; choosing new ones often makes Tor less safe
+    networks: [inside, outside]
+
+  backend:  # one process: login limits and live connections are kept in its memory. Do not scale it
+    <<: *service
+    build: *backend-build
+    cap_drop: [ALL]
+    read_only: true
+    tmpfs: [/tmp]
+    environment:
+      <<: *database
+      SITE_ADDRESS: ${SITE_ADDRESS:-http://localhost:${FRONTEND_PORT:-8080}}
+      SECRET_KEY_FILE: /run/secrets/secret_key
+      DB_PASSWORD_FILE: /run/secrets/db_password
+      GENAI_MASTER_KEY_FILE: /run/secrets/genai_master_key
+      GENAI_SALT_FILE: /run/secrets/genai_salt
+      TOR_SOCKS_HOST: tor
+      OLLAMA_URL: http://ollama:11434
+      TRUSTED_PROXIES: "1"  # nginx. It passes on one address that it has checked, also behind Caddy
+      TZ: ${TZ:-UTC}
+      # Optional, from .env. See frontend/docs/admin/settings.md
+      LOG_LEVEL:
+      SCRAPE_WORKERS:
+      CRAWLER_WORKERS:
+      SCRAPE_REUSE_HOURS:
+      MAX_ACTIVE_JOBS:
+      MAX_ACTIVE_JOBS_PER_USER:
+    volumes:
+      - secrets:/run/secrets:ro
+    networks: [inside]  # never add another one: this is what keeps every request in Tor
+    dns: *no-dns
+    stop_grace_period: 20s
+    depends_on:
+      init: {condition: service_completed_successfully}
+      db: {condition: service_healthy}
+
+  frontend:
+    <<: *service
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile
+    cap_drop: [ALL]
+    ports:
+      - "127.0.0.1:${FRONTEND_PORT:-8080}:8080"  # this computer only. For others: deploy/compose.server.yml
+    networks: [inside, edge]
+    dns: *no-dns
+    depends_on:
+      backend: {condition: service_healthy}
+
+  # ---- on demand ----
+
+  backup:  # docker compose run --rm backup
+    <<: *tool
+    profiles: [tools]
+    image: *mariadb
+    entrypoint: ["bash", "/scripts/backup.sh"]
+    environment: *database
+    volumes: &backup-volumes
+      - secrets:/secrets/app:ro
+      - db_secrets:/secrets/db:ro
+      - ${BACKUP_DIR:-./backups}:/backups:z
+      - ./deploy/backup:/scripts:ro,z
+    networks: [inside]
+    dns: *no-dns
+    depends_on: &needs-db
+      db: {condition: service_healthy}
+
+  restore:  # docker compose run --rm restore NAME
+    <<: *tool
+    profiles: [tools]
+    image: *mariadb
+    entrypoint: ["bash", "/scripts/restore.sh"]
+    environment: *database
+    volumes:
+      - secrets:/secrets/app
+      - db_secrets:/secrets/db
+      - ${BACKUP_DIR:-./backups}:/backups:z
+      - ./deploy/backup:/scripts:ro,z
+    networks: [inside]
+    dns: *no-dns
+    depends_on: *needs-db
+
+  ollama:  # docker compose --profile model up -d
+    <<: *service
+    profiles: [model]
+    image: &ollama ollama/ollama:0.40.26@sha256:668c3d617fb5909328accbb74eb435e2fde5573a6b8227636c6d90fa0abf52b5
+    cap_drop: [ALL]
+    volumes:
+      - models:/root/.ollama
+    networks: [inside]  # it reads saved pages, so it cannot reach the internet either
+    dns: *no-dns
+
+  download-model:  # docker compose run --rm download-model. Never sees a saved page
+    profiles: [tools]
+    image: *ollama
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    entrypoint: ["sh", "-c"]
+    command:
+      - |
+        ollama serve >/dev/null 2>&1 &
+        until ollama list >/dev/null 2>&1; do sleep 1; done
+        ollama pull "$$MODEL"
+    environment:
+      MODEL: ${MODEL:-gemma4:e4b}
+    volumes:
+      - models:/root/.ollama
+    networks: [outside]
+
+networks:
+  inside:
+    internal: true  # Docker gives it no route to anywhere else
+  outside: {}
+  edge:  # Docker can publish a port only on a network that is not internal. Without masquerading, no answer
+    driver_opts:  # from the internet finds the way back, so the web server cannot connect to anything there
+      com.docker.network.bridge.enable_ip_masquerade: "false"
+
+volumes:
+  db_data:
+  secrets:
+  db_secrets:
+  tor_data:
+  models:

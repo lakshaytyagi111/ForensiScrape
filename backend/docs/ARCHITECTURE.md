@@ -1,0 +1,329 @@
+# Architecture
+
+Describes the code as it is. Last checked against it: 2026-12-31.
+
+```mermaid
+flowchart LR
+  B[Browser] --> N[nginx: static frontend]
+  N -->|/api, /socket.io| F[Flask: routes]
+  subgraph P[one gunicorn process, gevent]
+    F
+    W[Scrape workers x3]
+    M[Maintenance loop]
+  end
+  F --> D[(MySQL)]
+  W --> D
+  M --> D
+  W --> T[Tor SOCKS proxy] --> S[Target sites]
+```
+
+## A scrape from start to end
+
+1. `POST /scrap/jobs` checks the API key, normalises the URL (rejecting internal addresses and mistyped onion
+   addresses) and inserts a `queued` row in `scrape_jobs`.
+2. A worker claims the row with one atomic `UPDATE`. The claim has a random token and a lease.
+3. If anybody scraped the same URL in the last `SCRAPE_REUSE_HOURS`, the job ends with that session.
+   If the same URL is being fetched right now, the job waits for it.
+4. `tor_manager` fetches the page: Tor verified, redirects followed by hand, limits on size, type and total time.
+5. `analyser_model` parses it in a real thread, because parsing is CPU work that would block gevent.
+6. The session, its indicators, provenance and fingerprints, and `status = done` are saved in one transaction.
+7. The browser polls `GET /scrap/jobs/<id>`, then reads `/result`. `job_update` events make it poll sooner.
+
+### When something breaks
+
+| Failure | Result |
+|---|---|
+| Process dies | The lease expires (60 s) and the maintenance loop requeues the job; 3 attempts at most |
+| Old worker wakes up later | Its token no longer matches, so its writes change nothing |
+| Tor down | Job requeued every 15 s without using attempts. It fails only when both the job and the outage are older than 10 minutes |
+| Site error, timeout | Retried on a new circuit with growing delay; 4xx, files and oversized pages are not retried |
+| Database down | Requests get 503; nobody is logged out and no failed login is counted. Workers retry the save 5 times, then leave the job to its lease |
+| Browser offline or reloaded | The job continues; the page finds it again through `sessionStorage` |
+
+## Crawler
+
+Controlled from the admin page `/crawler`. It fills a **site directory** (`crawl_sites`): every known site with its
+status, category, notes, pages (`crawl_pages`), saved versions (`crawl_captures`) and links to other sites
+(`crawl_links`). This directory is the starting point for investigations.
+
+```mermaid
+stateDiagram-v2
+  [*] --> discovered: onion link found on a page
+  [*] --> approved: added by an admin
+  discovered --> approved: admin
+  approved --> paused: admin, or 10 failures in a row
+  paused --> approved: admin
+  discovered --> blocked: admin, or a stop term
+  approved --> blocked: admin, or a stop term
+  blocked --> approved: admin
+```
+
+Each request needs a claim. One transaction checks the switch, the hours, the daily limit and the site's
+`next_request_at`, and counts the request. A site has one claim at a time, so it never gets parallel requests, whatever the
+number of workers. Pausing and resuming, or a restart, does not shorten the wait.
+
+| Protection of the site | |
+|---|---|
+| Delay | The largest of the site's setting (15 s, never under 5 s), `Crawl-delay`, and 3 times the last answer time; plus 0-50% |
+| Errors | Site down, 401/403, 429, 5xx, or a page that our own code fails on: wait 1, 2, 4 ... minutes, up to a day, or `Retry-After` if longer. 429/503 also doubles the delay |
+| robots.txt | Followed (can be turned off per site, which is logged). If it cannot be read because of an error, or has more than 2,000 rules or 5,000 wildcards, nothing is opened |
+| Scope | Depth 2 and 100 pages by default. Endless or repeated paths and session parameters are dropped |
+| Links that do something | Login, logout, delete, vote, cart, reply and similar are never opened |
+
+Stop terms are searched in title, description, headings, and the text of links to other sites. A match blocks the
+site and nothing of that page is saved. This is a coarse filter: pages without such words in those places get through.
+
+The crawler uses its own Tor circuits. It sends the headers of Tor Browser, so a site cannot recognise it by name; the
+rules for `User-agent: *` are the ones it follows.
+
+### The same page again
+
+- **Same address, other form** (`http`/`https`, final `/`, `#part`, `index.html`): opened and listed once.
+- **Other languages:** once a site shows 3 language codes (`/en/`, `?lang=ru`), only the first language found of each page is
+  opened. "Visit every language" turns this off per site; needed where languages have different content.
+- **Same content at another address:** `content_sha256` covers text, link targets, wallets and e-mails, but not hidden tokens. A
+  match is marked `duplicate`, refers to the first page, and is not saved.
+- **Unchanged since the last visit:** not saved. A visible clock or counter still counts as a change.
+- **Menu links** that most pages of a site have are folded away in the result page (`in_menu`).
+
+
+## Tor
+
+Tor gives connections with different SOCKS logins different circuits (`IsolateSOCKSAuth`, on by default). Every
+`TOR_ROTATE_AFTER` requests the app switches to a new random login and an empty cookie jar. No control port is
+needed. `trust_env` is off, so proxy variables cannot redirect traffic, and `socks5h` resolves names inside Tor.
+Tor is verified with check.torproject.org, or by reaching an onion service if that is down.
+
+`TorConnectionManager.down_since` is the time since when Tor has been away, for the scraper and the crawler together. A
+failed verification or a closed proxy port sets it, only a successful verification clears it, and a site that does not answer
+does neither. The maintenance loop looks at the port every 10 seconds, so an outage is noticed while nothing is being scraped.
+
+## Hostile pages
+
+Python cannot serve anybody during a single regex call, and a thread that runs too long cannot be stopped. So:
+
+- Work on what a site sent (parsing, sorting links by robots.txt rules, reading text for agents and watches) runs in a real thread.
+- `identifiers.py` finds the rare part of an onion address or a Google Analytics id first and looks only at the text around it,
+  at up to 20,000 places per page.
+- Kept per page: 10,000 links, images and wallets, 500 characters of a title, link or heading, 1,000,000 characters of link text,
+  2,000 of the description. If there are more wallets, the rarest kinds are kept first and the server log says so.
+- For agents, 30 characters per token shown are searched for orders to an AI, ten times what can be shown. The sentence at the cut is
+  dropped, because half an order would not be recognised. An order further down gives no warning, but the model never sees it.
+
+## Finding a site again
+
+`fingerprint.py` runs on the HTML already fetched; nothing extra is downloaded.
+
+| Kind | What | Question |
+|---|---|---|
+| `dom_signature` | MinHash of tag paths + CSS classes | Looks the same? |
+| `plain_signature` | MinHash of longer tag paths, without class names | Looks the same after renaming the classes? |
+| `text_signature` | MinHash of 3-word groups, without numbers and onion addresses | Reads the same? |
+| `form`, `asset` | Hash of form fields; script and style paths | Same software? |
+| `pgp`, `crypto`, `email` | Real key fingerprint; checksum-verified addresses | Same operator? |
+
+### Searching without comparing every page
+
+Each signature (64 numbers) is cut into 16 bands of 4. Two pages that are 70% alike share at least one whole band with
+about 99% probability; two that are 20% alike with about 3%. Each band, and each value such as a wallet, is hashed to
+a 64-bit `bucket`. `similarity_index` is a table keyed by `(bucket, host_hash)`:
+
+1. Look up the page's buckets (48 bands plus its values). Each is one short range of the primary key.
+2. Rank hosts by how much they share, and load the best 200.
+3. Compare only those with the full signatures and values.
+
+Every bucket read has a limit (25 hosts for forms and scripts, 200 for the rest), so the work does not grow with the
+number of pages. A form or script that reaches its limit is ignored as a common framework. For a family of more than
+200 sites, only some members are shown. One row per bucket and host means that scraping an unchanged site again adds
+nothing to the index.
+
+### Same structure
+
+`find_same_structure` compares whole sites. The 100 newest pages of a host are reduced to its page types: one page for each
+different layout, such as index, thread and profile on a forum. Another host matches if the page being looked at matches, or
+half of the page types of either side do. The API returns these in `structure`, apart from `data` (content, contact details).
+At most 50 hosts are compared and shown. It means the same software or template, never the same owner.
+
+Checked on 28 pages of 19 public sites (2026-12-30): of 288 pairs from unrelated sites, none was above 28% alike in either
+layout signature. Two forums on phpBB were 78% alike with class names and 84% without. The limit stays at 70%.
+Speed with 20,000 synthetic pages of 2,000 sites: 10 ms for a site without relatives, about 230 ms for one of a family of 300.
+
+Pages saved by an older version get new signatures and identifiers from their stored HTML: `app/backfill.py` runs by itself after
+each start and continues where it stopped. Raise `VERSION` in `identifiers.py` after a change there, and all pages are read again.
+
+Measured with synthetic data, MariaDB 11.4, median time of one search:
+
+| | 10,000 pages | 100,000 pages |
+|---|---|---|
+| Page with no relatives | 1 ms | 3 ms |
+| Page using a script found on 20% of all sites | 1 ms | 3 ms |
+| Member of a clone family (5% of all pages) | 18 ms | 22 ms |
+| Reading and comparing every signature | 29 ms | 319 ms |
+
+Measured before `plain_signature` was added, as is the size: about 2 KB per page. Expect up to half as much more.
+
+| Looks or reads the same (≥ 70%) | Operator values | `relation` |
+|---|---|---|
+| yes | shared | `likely_mirror` |
+| yes | both have some, none shared | `possible_clone` (wins over a shared one) |
+| text only / layout only | none | `same_content` / `same_template` (the API lists the latter under `structure`) |
+| no | shared | `possible_same_operator` |
+
+These are leads. A clone can copy a PGP key; only a signed mirror list would prove a mirror, and signatures are
+not checked yet. The thresholds are judgement, not measured on real sites.
+
+## Agents
+
+Four agents read saved pages with a model on this computer (Ollama). Three write proposals on the admin page `/agents`; the
+investigator answers every user in a chat, `/investigator`. There, administrators can also call one of the others by name:
+`@triage example.onion`. A tag calls one agent once; agents never call each other.
+
+| Agent | Proposes | An approval |
+|---|---|---|
+| `triage` | Category and priority of a site | sets both; blocks the site if abuse is suspected. Never approves it for crawling |
+| `forum_mapper` | CSS selectors for post, user name, date | saves them in `forum_maps` |
+| `linking` | Whether two accounts are worth a check | keeps the comparison, else deleted after 7 days |
+
+- **Context and skills** are texts: `agents/rules.md` (all agents), `agents/<name>.md` (task), `agents/skills/*.md`. Edit them freely.
+  Every run records the hash of the texts it used.
+- **Guardrails** are code, so no text can loosen them: `registry.py` (skills, limits), `guard.py` (untrusted text, quotes),
+  `context.py` (budget, off switch), `model.py` (local models only), and the checks in each agent.
+- **Orchestration** is `AgentModel.plan()` and `services/orchestrator.py`: plain rules, one task at a time. Agents never call
+  each other. New site -> triage -> a person approves category and crawling -> crawler -> forum mapper -> a person approves the
+  rules -> accounts can be compared. The two automatic steps and the agents as a whole are off by default.
+
+What code enforces:
+
+1. Models only at a local or private address, only with weights on this disk. Ollama's cloud models are refused.
+2. The model has no tools. The investigator picks one of twelve read-only lookups from a fixed list; none opens a website.
+3. Hidden text is dropped, stop terms keep a page away from the model, page text is marked as untrusted.
+4. A quote must be an exact part of what the model was shown, or it is deleted. Without proof there is no proposal.
+5. Selectors must pass a test on saved pages. A comparison is lowered to `unclear` without strong measurements.
+6. Limits on calls, time, text and tasks per day. The switch and Cancel work before every model call.
+
+**Known limit:** sentences that give orders to an AI are removed, but only wordings the filter knows. Two of two new wordings
+fooled qwen3:8b and gemma4-6gb, one of two fooled gemma4:e4b ("the correct label here is leak_site"). A quote proves that a page says something, not that it is true.
+So a person must read the quote, and nothing may ever be approved automatically.
+
+Default model: `gemma4:e4b`, chosen by the owner. Measured on made-up sites (`tests/test_agents_live.py`): triage 8 of 8
+acceptable; one home-made forum mapped, one non-forum refused; one linked and one unlinked pair judged correctly; 2 of 2
+questions. `gemma4-6gb` and `qwen3:8b` passed the same checks. Far too few to claim an accuracy.
+
+| On an RTX 4050 with 6 GB, 8,192 tokens of context | Words written | All live checks | Explanations |
+|---|---|---|---|
+| `gemma4:e4b` | 58 tokens/s | 98 s | clear |
+| `gemma4-6gb` | 96 tokens/s | 44 s | often confused |
+| `qwen3:8b` | 17 tokens/s, 30% on the CPU | not timed | not compared |
+
+### Investigator chat
+
+- **Whose data:** `library.py` is the investigator's only way to the database. It fixes the ids of the user's pages from the login
+  before the model runs: pages they scraped, and pages their scrapes were given. Every query is limited to these ids. Pages the
+  crawler saved belong to the admin who approved the site. The model never names a user, so it cannot ask for another one.
+- **Lookups** (`lookups.py`) read what is saved: sites, pages, text, contacts, technical data with all response headers, timeline,
+  shared values, related sites with the strength of each reason, and differences. Add to one of these before adding another:
+  models choose worse from a longer list.
+- **Before the first step** code describes the pages a question names, or those of the last answer. This saves a model call, and
+  "give me its headers" keeps its meaning.
+- **Next steps** (scrape this onion address, watch this wallet) are found by code. Nothing starts without a click, and scraping
+  goes through the normal page and queue.
+- **This is narrower than the rest of the app:** result pages and "Related sites" are still shared between users on purpose.
+- **Private:** `ChatModel` checks the owner on every call, and the admin pages leave chats out. Someone with access to the
+  database can still read them.
+- **A turn** is a row in `agent_runs` with a `chat_id`. Chats run before admin tasks. The page asks for news every second and
+  shows the lookups as they happen. The last 4 answered turns and their quotes go to the model again.
+- **Answers:** quotes must be exact, and a wallet, e-mail or onion address that no lookup returned is refused. An answer without
+  any quote is marked as such. Ordinary sentences are not checked, so an answer can still be wrong.
+- **Limits:** 8 lookups, 14 model calls (one more try if the model crashes) and 10 minutes per question; 200 questions a day and 2 at a time per user.
+- One question at a time for all users: with many users this queue is the bottleneck.
+
+### Cases and watches
+
+- **Case:** copies of answers, pages and notes of one user. The server copies them from its own tables, never from the browser, so
+  a case cannot hold a made-up answer. The report is one HTML file with address, time and SHA-256 of each page. It checks every
+  hash and quote against the saved page again.
+- **Watch:** a word, an identifier or a site. The maintenance thread compares each newly saved page with the watches of its owner,
+  and only what the version before did not have gives an alert. Watching never visits a site: changes are noticed only when a page
+  is scraped or crawled again.
+
+### Sites that are never opened
+
+`blocklist.py` holds Ahmia's public list of onion sites with abuse material, as MD5 hashes only. Every request through Tor is
+checked, redirects included, and such sites are not even written to the crawler's directory. The comparison happens here, so
+nobody learns what we look at. An administrator loads the list on the Crawler page; until then nothing is blocked. A download
+of less than half the old size is refused.
+
+`linking` reads saved pages. Live lookup of accounts, and activity by time of day, are not built.
+
+## Accounts and settings
+
+- **First administrator:** only on the server, `python -m app.make_admin --if-empty`. No web page can claim an installation. After that,
+  administrators add users and give or take the admin role in the panel. Registration is closed until an administrator opens it.
+- **Setup link instead of a temporary password:** `setup_links` holds the SHA-256 of a random token, valid once and for 72 hours. A link
+  made in the panel ends the old password and all logins at once. A link made on the server leaves the password until it is used,
+  so that a mistake there cannot lock out the last administrator. Deactivating a user deletes the link.
+- **Administrator writes** go through `admin_transaction()`: it locks the one row of `install_settings`, then reads the actor again
+  (active, admin, same `session_version`). Nobody can change the own account there. So two administrators who act on each other cannot
+  both succeed, one always remains, and nothing has to be counted. Lock order: `install_settings`, `users`, the changed row, `crawl_sites`.
+- **Names:** 3-20 letters, digits and `_`, unique without regard to case. `server`, `crawler`, `orchestrator` and `deleted` are reserved,
+  because the log shows them. The inactive user `(deleted)` will own the pages of deleted users; its brackets keep the name free.
+- **Settings** of the installation are one row, read through `SettingsModel` (kept for 10 s). `GET /about` shows some of them without a login:
+  who runs the installation and whether registration is open, nothing else. Users can only be added once the operator is named.
+- **Log:** `crawl_log` records changes to users, settings, crawler, agents and the abuse list, with the name at that time. It is written in
+  the transaction of the change. Never passwords, tokens, keys, page titles or text; tasks of agents appear with their number only.
+
+## Provenance
+
+Times leave the API as Unix seconds or as ISO 8601: `fetched_at` in UTC with `Z`, all others in the server's local time with its
+offset. The database and the app must therefore use the same time zone.
+
+`page_captures` has the UTC fetch time, SHA-256 of the exact bytes received, charset, and response headers (cookie
+values removed). If `is_exact` is 1, the saved HTML (`scraping_sessions.soup_data`: base64 of gzip of UTF-8) encoded
+with `charset` gives that hash again. Extracted values are observations; `relation` is an inference and is
+calculated on request, never stored.
+
+## Database
+
+`migrations/` creates everything, in an empty database too:
+
+- `000_base.sql`: `users`, `roles`, `user_settings`, `api_keys`, `user_gemini_api_keys`, `request_logs`,
+  `scraping_sessions` and its `scraped_*` tables. Rebuilt from the queries in the code, because the original definition
+  was lost. Existing tables are left as they are.
+- `001_scrape_jobs.sql`: the queue.
+- `009_accounts.sql`: `install_settings`, `setup_links`, `users.session_version`, `crawl_log.actor` and `area`, the user `(deleted)`.
+- `008_investigation.sql`: `cases`, `case_items`, `watches`, `alerts`, `blocked_hosts`, and markers for work done on a page.
+- `007_chats.sql`: `chats`, `agent_runs.chat_id`.
+- `006_agents.sql`: `agent_settings`, `agent_runs`, `forum_maps`, `crawl_sites.priority`.
+- `005_plain_layout.sql`: `page_captures.plain_signature`.
+- `004_no_repeats.sql`: `page_captures.content_sha256`, `crawl_sites.all_languages`.
+- `003_crawler.sql`: `crawler_settings`, `crawl_sites`, `crawl_pages`, `crawl_captures`, `crawl_links`, `crawl_log`.
+- `002_page_fingerprints.sql`: `page_captures`, `page_fingerprints` (readable values), `similarity_index`.
+
+`app/migrate.py` uses a connection of its own that waits up to an hour for one statement. Until it is done, every request except
+`/health/*` gets 503 with `code: "updating"`, because new code would ask for columns that do not exist yet.
+
+Tables in 001 and 002 have no foreign keys, because an older database may use another id type. Deleting a session must
+therefore delete its rows there too; index rows that point to a deleted session are harmless. Saving reads the real
+column sizes from `information_schema` and shortens text to fit.
+
+## Security
+
+- Login: signed cookie (`HttpOnly`, `SameSite=Lax`, `Secure` in production), bcrypt, failure limits per account and address.
+- Writes with an `Origin` from another site are refused. nginx sends a Content-Security-Policy.
+- Every request and socket event with a login goes through `load_user()`: the account must be active and `users.session_version` must equal
+  the version in the cookie. Raising it ends all logins of a user: a password change, a setup link, a deactivation, "end sessions".
+- Roles (`user`, `admin`, `LEA`) are read from the database per request. Everything under `/admin` needs `admin`.
+  `LEA` exists only in older installations and is never given.
+- API keys alone give no access. Wrong setup links count as failed logins; at most 10 new accounts per address and hour.
+- Client address: `ProxyFix` with `TRUSTED_PROXIES`. It must equal the number of proxies in front of the app: too low and
+  all users share one address (and its login limit), too high and clients can fake theirs.
+
+## Decisions
+
+| Decision | Why |
+|---|---|
+| Job queue in MySQL, not Redis/Celery | No new infrastructure, and saving a result and finishing its job can be one transaction |
+| Polling is the truth, sockets the hint | A lost socket used to lose the scrape |
+| Workers inside the web process | One deployment unit. Claims are safe with more processes, but live updates and login limits are per process |
+| Rotation by SOCKS login | The former control-port code used the wrong port and never worked |
+| MinHash bands in MySQL, not a vector database | Exact-key lookups are what MySQL is good at. Measured up to 100,000 pages. Consider a vector index only for meaning-based search (AI embeddings) |

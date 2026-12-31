@@ -1,0 +1,28 @@
+<!doctype html>
+<!-- Sent by nginx when it cannot send the application itself. It must not need any other file.
+     nginx fills in the status, see nginx.conf -->
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Error - ForensiScrape</title>
+    <style>
+      body { margin: 0; min-height: 100vh; display: grid; place-items: center; text-align: center;
+             font-family: Inter, ui-sans-serif, system-ui, sans-serif; background: #fafafa; color: #171717; }
+      main { padding: 24px; max-width: 28rem; }
+      h1 { font-size: 1.5rem; margin: 8px 0 12px; }
+      p { margin: 0; font-size: .875rem; line-height: 1.5; color: #737373; }
+      a { display: inline-block; margin-top: 32px; padding: 9px 16px; border-radius: 6px; font-size: .875rem;
+          background: #2563eb; color: #fff; text-decoration: none; }
+      @media (prefers-color-scheme: dark) { body { background: #0a0a0a; color: #fafafa; } p { color: #a3a3a3; } }
+    </style>
+  </head>
+  <body>
+    <main>
+      <p>Error <!--# echo var="status" default="" --></p>
+      <h1>This page cannot be shown</h1>
+      <p>The address may be wrong or too long, or the server has a problem. Try again in a moment.</p>
+      <a href="/">Go to the start page</a>
+    </main>
+  </body>
+</html>

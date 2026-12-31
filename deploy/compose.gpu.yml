@@ -1,0 +1,10 @@
+# Lets the language model use an NVIDIA graphics card. Needs the NVIDIA Container Toolkit on the computer.
+# In .env:  COMPOSE_FILE=compose.yml:deploy/compose.gpu.yml
+
+services:
+  ollama:
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - {driver: nvidia, count: all, capabilities: [gpu]}

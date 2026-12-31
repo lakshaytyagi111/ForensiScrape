@@ -1,0 +1,42 @@
+# ForensiScrape frontend
+
+React + TypeScript + Vite. Talks to the Flask backend (`../backend`) on the same origin:
+`/api/x` is `/x` on the backend, and `/socket.io` carries live progress.
+
+**New here?** Read [docs/README.md](docs/README.md). The app shows the same texts at `/docs`.
+
+```bash
+npm ci
+npm run dev                      # http://localhost:5173, proxies to localhost:5000
+DEV_LOCAL=1 npm run dev          # the same, but reachable from this computer only
+DEV_BACKEND_HOST=backend npm run dev
+npm run build                    # type check + production build in dist/
+npm run lint
+npm test                         # unit tests
+```
+
+## Production
+
+`Dockerfile` builds the app and serves it with nginx. Set `BACKEND_URL` (default `http://backend:5000`).
+`Dockerfile.dev` runs the Vite dev server: never expose it to the internet.
+
+## Where things are
+
+- `src/hooks/useScrapeJob.ts`: follows a scrape by polling. The socket only makes updates faster.
+- `src/services/api.ts`: fetch wrapper; throws `ApiError` (`status` 0 means no answer). While the server updates its
+  database, requests wait here and are sent again.
+- `src/services/setupToken.ts`: the token of a setup link. Never store, log or send it in an address.
+- `src/pages/Admin.tsx`: users, settings and log, one component each.
+- `src/components/RelatedSites.tsx`: possible mirrors and clones.
+- `src/pages/ErrorPage.tsx`: the page for every error status. A page that cannot load its data returns
+  `<ErrorPage error={failure} />`. `public/error.html` is for errors of nginx itself.
+- `docs/`, `legal/`: the texts of `/docs`, `/policy` and `/privacy`. List a new docs page in `src/pages/Docs.tsx`.
+  Update `legal/privacy.md` when the system stores or sends something new. Who runs it comes from `GET /about`.
+- `src/pages`: one file per page. Routing is in `App.tsx`, by path.
+
+Everything scraped is untrusted. Render it as text only, and never make it a link: offer Copy address.
+
+`public/THIRD_PARTY_NOTICES.txt` holds the licences of what the build contains and ends up in `dist/`. After changing a dependency,
+run `python scripts/third_party_notices.py frontend` in the root folder.
+
+Rules for the whole project are in [CLAUDE.md](../CLAUDE.md); architecture, roadmap and technical debt in [backend/docs](../backend/docs).

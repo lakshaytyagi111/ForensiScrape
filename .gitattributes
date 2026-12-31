@@ -1,0 +1,11 @@
+# The same line endings everywhere, whatever the settings of the computer
+* text=auto eol=lf
+
+# Windows needs its own in these
+*.ps1 text eol=crlf
+*.cmd text eol=crlf
+*.bat text eol=crlf
+
+# Made by scripts/third_party_notices.py
+THIRD_PARTY_NOTICES linguist-generated
+frontend/public/THIRD_PARTY_NOTICES.txt linguist-generated

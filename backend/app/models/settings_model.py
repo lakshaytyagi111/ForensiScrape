@@ -1,0 +1,93 @@
+import time
+from contextlib import contextmanager
+
+from app.db_pool import get_db_connection, transaction
+from app.models.log_model import LogModel
+
+CACHE_SECONDS = 10
+
+# What an administrator can change: bool, (lowest, highest) or the longest text
+SETTINGS = {'registration_open': bool, 'operator_name': 200, 'operator_contact': 200, 'abuse_contact': 200, 'purpose': 2000}
+LONG_TEXTS = ('purpose',)  # the log says only that they were changed
+
+
+class Refused(Exception):
+    """The change is not allowed. The message is shown to the administrator."""
+
+    def __init__(self, message, status=409, code=None):
+        super().__init__(message)
+        self.status, self.code = status, code
+
+
+def lock_user(cursor, user_id):
+    # The role comes from a subquery and not from a join, which would lock the role for everybody
+    cursor.execute(
+        """SELECT u.id, u.username, u.is_active, u.session_version, u.password_hash,
+                  (SELECT r.name FROM roles r WHERE r.id = u.role_id) AS role
+           FROM users u WHERE u.id = %s FOR UPDATE""", (user_id,))
+    return cursor.fetchone()
+
+
+@contextmanager
+def admin_transaction(actor):
+    """
+    A change by an administrator: gives the cursor and the locked settings. One such change happens at a time, and the
+    actor is read again after waiting. So nobody acts with a role or a login that somebody else has just ended.
+    """
+    with transaction() as conn, conn.cursor() as cursor:
+        cursor.execute('SELECT * FROM install_settings WHERE id = 1 FOR UPDATE')
+        settings = cursor.fetchone()
+        user = lock_user(cursor, actor['id'])
+        if (not user or not user['is_active'] or user['role'] != 'admin'
+                or user['session_version'] != actor['session_version']):
+            raise Refused('You do not have permission to do this', 403)
+        yield cursor, settings
+
+
+def require_operator(settings):
+    """Users must be able to see who runs this installation, before there are any"""
+    if not settings['operator_name'] or not settings['operator_contact']:
+        raise Refused('Enter who operates this installation and how to reach them first (Settings)', code='operator_missing')
+
+
+class SettingsModel:
+    """The settings of this installation: one row, read often"""
+    _cached, _until, _changes = None, 0, 0
+
+    @staticmethod
+    def get():
+        if SettingsModel._cached is None or time.monotonic() > SettingsModel._until:
+            changes = SettingsModel._changes
+            with get_db_connection() as conn, conn.cursor() as cursor:
+                cursor.execute('SELECT * FROM install_settings WHERE id = 1')
+                row = SettingsModel._clean(cursor.fetchone())
+            if changes != SettingsModel._changes:
+                return row  # changed while we were reading: this may be the old state, so do not keep it
+            SettingsModel._cached, SettingsModel._until = row, time.monotonic() + CACHE_SECONDS
+        return dict(SettingsModel._cached)
+
+    @staticmethod
+    def _clean(row):
+        return {name: bool(row[name]) if rule is bool else row[name] for name, rule in SETTINGS.items()}
+
+    @staticmethod
+    def forget():
+        SettingsModel._cached = None
+        SettingsModel._changes += 1
+
+    @staticmethod
+    def update(actor, changes):
+        """changes: checked against SETTINGS by the caller"""
+        changes = {name: value.strip() if isinstance(value, str) else value for name, value in changes.items()}
+        with admin_transaction(actor) as (cursor, settings):
+            changes = {name: value for name, value in changes.items() if settings[name] != value}
+            if not changes:
+                return
+            new = {**settings, **changes}
+            if new['registration_open']:  # also when the operator's name is removed later
+                require_operator(new)
+            cursor.execute(f"UPDATE install_settings SET {', '.join(f'{name} = %s' for name in changes)} WHERE id = 1",
+                           tuple(changes.values()))
+            LogModel.add(cursor, actor['id'], 'settings', 'Changed settings: ' + ', '.join(
+                name if name in LONG_TEXTS else f'{name} = {value}' for name, value in changes.items()))
+        SettingsModel.forget()

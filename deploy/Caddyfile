@@ -1,0 +1,10 @@
+{
+	admin off
+}
+
+{$SITE_ADDRESS} {
+	{$CADDY_TLS}
+	header Strict-Transport-Security "max-age=31536000"
+	# Caddy replaces X-Forwarded-For with the real address of the visitor: it trusts no proxy unless told so
+	reverse_proxy frontend:8080
+}

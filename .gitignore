@@ -1,0 +1,30 @@
+# Settings, passwords and data of an installation
+.env
+.env.*
+!.env.example
+.local/
+*.local
+*.log
+*.pem
+*.key
+*.sqlite3
+logs/
+instance/
+
+# Python
+.venv/
+venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Node.js
+node_modules/
+dist/
+
+# Editors and systems
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+*.sw?

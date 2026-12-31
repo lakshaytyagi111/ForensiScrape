@@ -1,0 +1,196 @@
+import { useEffect, useRef, useState } from 'react'
+import type { FormEvent } from 'react'
+import { useLoad } from '../hooks/useLoad'
+import ErrorPage from '../pages/ErrorPage'
+import { loginState, QUESTIONS, ROLES } from '../services/accounts'
+import type { Account } from '../services/accounts'
+import api, { ApiError } from '../services/api'
+import { askBeforeLeaving } from '../services/unsaved'
+import AppLink from './AppLink'
+import LoadFailed from './LoadFailed'
+import LongList from './LongList'
+import OperatorForm from './OperatorForm'
+import SetupLinkCard from './SetupLinkCard'
+import type { NewLink } from './SetupLinkCard'
+import { Button } from './ui/button'
+import { Card, CardContent } from './ui/card'
+import { Input } from './ui/input'
+import TextField from './TextField'
+
+const getUsers = async (): Promise<Account[]> => (await api.get('/api/admin/users')).data
+const day = (seconds: number) => new Date(seconds * 1000).toLocaleDateString()
+const time = (seconds: number) => new Date(seconds * 1000).toLocaleString()
+
+export default function Users({ self }: { self: number }) {
+  const { data: users, error: failure, reload } = useLoad(getUsers)
+  const [links, setLinks] = useState<NewLink[]>([])
+  const [search, setSearch] = useState('')
+  const [error, setError] = useState<string | null>(null)
+  const [message, setMessage] = useState('')
+  const busy = useRef(false)
+  const list = useRef<HTMLHeadingElement>(null)
+
+  const names = links.map(link => link.username).join(', ')
+  useEffect(() => (names ? askBeforeLeaving(`Leave this page? The setup link for ${names} is not shown again.`) : undefined), [names])
+
+  const showLink = (link: NewLink) => setLinks(old => [link, ...old.filter(other => other.id !== link.id)])
+
+  /** Asks, runs a change and loads the list again, also after an error: the list may be the reason for it */
+  const act = async (question: string | null, change: () => Promise<unknown>, done: string) => {
+    if (busy.current || (question && !window.confirm(question))) return
+    busy.current = true
+    setError(null)
+    setMessage('')
+    try {
+      await change()
+      setMessage(done)
+    } catch (e) {
+      setError((e as Error).message)
+    }
+    await reload()
+    busy.current = false
+  }
+  const put = (user: Account, changes: { role?: string; is_active?: boolean }) => api.put(`/api/admin/users/${user.id}`, changes)
+  const forget = (id: number) => setLinks(old => old.filter(link => link.id !== id))
+
+  if (failure instanceof ApiError && [401, 403].includes(failure.status)) return <ErrorPage error={failure} />
+
+  const found = users?.filter(u => `${u.username} ${u.email ?? ''}`.toLowerCase().includes(search.trim().toLowerCase())) ?? []
+  return (
+    <div className="space-y-6">
+      {links.map(link => (
+        <SetupLinkCard key={link.token} link={link} onDone={() => { forget(link.id); list.current?.focus() }} />
+      ))}
+      <AddUser onAdded={link => { showLink(link); setError(null); setMessage(''); reload() }} />
+
+      <Card>
+        <CardContent className="space-y-4 p-5">
+          <div className="flex flex-wrap items-center gap-3">
+            <h2 ref={list} tabIndex={-1} className="text-lg font-semibold outline-none">Users{users && ` (${users.length})`}</h2>
+            <Input className="w-56 sm:ml-auto" aria-label="Search users" placeholder="Search name or email" value={search} onChange={e => setSearch(e.target.value)} />
+          </div>
+          {error && <p role="alert" className="text-sm text-danger">{error}</p>}
+          <p role="status" className="text-sm empty:hidden">{message}</p>
+          {failure !== null && <LoadFailed what="the users" error={failure} onRetry={reload} />}
+          {!users && failure === null && <p className="text-sm text-muted-foreground">Loading…</p>}
+          {users?.length === 1 && users[0].id === self && <p className="text-sm text-muted-foreground">Only you have an account so far.</p>}
+          {users && found.length === 0 && <p className="text-sm italic text-muted-foreground">No user matches.</p>}
+          <LongList key={search} items={found}>
+            {shown => (
+              <ul className="divide-y">
+                {shown.map(user => (
+                  <Row key={user.id} user={user} isSelf={user.id === self}
+                    onRole={() => user.role === 'admin'
+                      ? act(QUESTIONS.removeAdmin(user), () => put(user, { role: 'user' }), `${user.username} is a normal user now.`)
+                      : act(QUESTIONS.makeAdmin(user), () => put(user, { role: 'admin' }), `${user.username} is an administrator now.`)}
+                    onActive={() => user.is_active
+                      ? act(QUESTIONS.deactivate(user), async () => { await put(user, { is_active: false }); forget(user.id) }, `${user.username} is deactivated.`)
+                      : act(null, () => put(user, { is_active: true }), `${user.username} is active again.${user.has_password ? '' : ' Make a setup link, so that they can choose a password.'}`)}
+                    onLink={() => act(QUESTIONS.newLink(user), async () => {
+                      const { data } = await api.post(`/api/admin/users/${user.id}/link`)
+                      showLink({ ...data, username: user.username })
+                    }, '')}
+                    onEnd={() => act(QUESTIONS.endSessions(user), () => api.post(`/api/admin/users/${user.id}/end-sessions`), `All sessions of ${user.username} have ended.`)}
+                  />
+                ))}
+              </ul>
+            )}
+          </LongList>
+        </CardContent>
+      </Card>
+    </div>
+  )
+}
+
+type RowProps = { user: Account; isSelf: boolean; onRole: () => void; onActive: () => void; onLink: () => void; onEnd: () => void }
+
+function Row({ user, isSelf, onRole, onActive, onLink, onEnd }: RowProps) {
+  const login = loginState(user)
+  return (
+    <li className="space-y-2 py-4 text-sm" data-user={user.username}>
+      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+        <span className="font-medium">{user.username}{isSelf && ' (you)'}</span>
+        <span className={user.role === 'admin' ? 'font-medium' : 'text-muted-foreground'}>{ROLES[user.role] ?? user.role}</span>
+        {login && <span className={user.is_active ? '' : 'text-danger'}>{login.text}{login.until && ` ${time(login.until)}`}</span>}
+      </div>
+      <p className="text-xs text-muted-foreground">Since {day(user.created_at)}{user.email && ` · ${user.email}`}</p>
+      {isSelf ? (
+        <p className="text-xs text-muted-foreground">
+          You cannot change your own account here, so that an administrator always remains. Your name and password
+          are in your <AppLink className="underline" href="/profile">profile</AppLink>; another administrator can change the rest.
+        </p>
+      ) : (
+        // The first two always exist, so the focus stays on them after a change
+        <div className="flex flex-wrap gap-2">
+          <Button size="sm" variant="outline" onClick={onRole}>{user.role === 'admin' ? 'Remove admin role' : 'Make admin'}<Of user={user} /></Button>
+          <Button size="sm" variant="outline" onClick={onActive}>{user.is_active ? 'Deactivate' : 'Activate'}<Of user={user} /></Button>
+          {user.is_active && <Button size="sm" variant="outline" onClick={onLink}>New setup link<Of user={user} /></Button>}
+          {user.is_active && user.has_password && <Button size="sm" variant="outline" onClick={onEnd}>End sessions<Of user={user} /></Button>}
+        </div>
+      )}
+    </li>
+  )
+}
+
+/** The buttons of all rows look the same. This tells them apart for screen readers */
+const Of = ({ user }: { user: Account }) => <span className="sr-only">: {user.username}</span>
+
+function AddUser({ onAdded }: { onAdded: (link: NewLink) => void }) {
+  const [username, setUsername] = useState('')
+  const [role, setRole] = useState('user')
+  const [error, setError] = useState<string | null>(null)
+  const [needsOperator, setNeedsOperator] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const name = username.trim()
+
+  const add = async () => {
+    setBusy(true)
+    setError(null)
+    try {
+      const { data } = await api.post('/api/admin/users', { username: name, role })
+      setUsername('')
+      setRole('user')
+      setNeedsOperator(false)
+      onAdded({ ...data, username: name })
+    } catch (e) {
+      const missing = e instanceof ApiError && e.code === 'operator_missing'
+      setNeedsOperator(missing)
+      if (!missing) setError((e as Error).message)
+    }
+    setBusy(false)
+  }
+  const submit = (e: FormEvent) => {
+    e.preventDefault()
+    if (busy || (role === 'admin' && !window.confirm(QUESTIONS.addAdmin(name)))) return
+    add()
+  }
+
+  return (
+    <Card>
+      <CardContent className="p-5">
+        {needsOperator ? (
+          <OperatorForm reason={`Users must be able to see it. After that, ${name} is added.`} onSaved={add} onCancel={() => setNeedsOperator(false)} />
+        ) : (
+          <form onSubmit={submit} className="space-y-3">
+            <div>
+              <h2 className="text-lg font-semibold">Add a user</h2>
+              <p className="text-sm text-muted-foreground">You get a link for them. With it they choose their own password, which you never see.</p>
+            </div>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <TextField label="New username" required maxLength={20} autoComplete="off" hint="3 to 20 letters, digits or _" value={username} onChange={setUsername} />
+              <div className="space-y-1">
+                <label htmlFor="new-role" className="text-sm font-medium">Role</label>
+                <select id="new-role" value={role} onChange={e => setRole(e.target.value)} className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm">
+                  <option value="user">User</option>
+                  <option value="admin">Administrator</option>
+                </select>
+              </div>
+            </div>
+            {error && <p role="alert" className="text-sm text-danger">{error}</p>}
+            <Button type="submit" aria-disabled={busy}>{busy ? 'Adding…' : 'Add and make a link'}</Button>
+          </form>
+        )}
+      </CardContent>
+    </Card>
+  )
+}
