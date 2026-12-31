@@ -47,7 +47,7 @@ def test_requests(message, expected):
     # Characters that a person does not see, or takes for others
     f'scr{ZERO_WIDTH}ape {ONION}', f'{ZERO_WIDTH}@scrape {ONION}', f'@s{ZERO_WIDTH}crape {ONION}', f'scr{CYRILLIC_A}pe {ONION}', f'@scr{CYRILLIC_A}pe {ONION}',
     f'\ufeffscrape {ONION}', f'scrape {TURN_AROUND}{ONION}', f'scrape{NO_BREAK}{ONION}', f'scrape {ONION}{ZERO_WIDTH}', f'scrape p{CYRILLIC_A}ypal.com',
-    f'scrape {ONION}\0', f'scrape {ONION}\x1b[2K', f'scrape {ONION} \U000e0041', f'scrape {ONION}\u2028x', f'＠scrape {ONION}',
+    f'scrape {ONION}' + ' ' * 5000 + 'now', f'scrape {ONION}\0', f'scrape {ONION}\x1b[2K', f'scrape {ONION} \U000e0041', f'scrape {ONION}\u2028x', f'＠scrape {ONION}',
 ])
 def test_questions(message):
     assert read_request(message) is None
@@ -62,7 +62,7 @@ def test_questions(message):
     (f'@scrape p{CYRILLIC_A}ypal.com', 'plain letters'), (f'@scrape {TURN_AROUND}{ONION}', 'plain letters'), ('@scrape http://münchen.de', 'plain letters'),
     ('@scrape http://ｅxample.com', 'plain letters'), ('@scrape http://example。com', 'plain letters'),
     (f'@scrape {ONION} up to 5 pages', 'one page'), (f'scrape {ONION} up to 5 pages', 'one page'),
-    (f'@crawl {ONION} up to 0 pages', 'from 1 to'), (f'@crawl {ONION} up to 10001 pages', 'from 1 to'), (f'crawl {ONION} up to {"9" * 5000} pages', 'from 1 to'),
+    (f'@crawl {ONION} up to 0 pages', 'from 1 to'), (f'@crawl {ONION} up to 10001 pages', 'from 1 to'), (f'crawl {ONION} up to {"9" * 1000} pages', 'from 1 to'),
     # User names and passwords, which also hide the real host
     (f'@scrape http://bob:secret@{ONION}/', 'user name'), (f'scrape http://example.com@{ONION}/', 'user name'), (f'@scrape example.com:80@{ONION}', 'user name'),
     ('@scrape bob@example.com', 'user name'), ('@scrape mailto:bob@example.com', 'user name'), ('@scrape http://@example.com', 'user name'),
@@ -82,7 +82,7 @@ def test_questions(message):
     ('@scrape http://2130706433/', 'not valid'), ('@scrape http://010.0.0.1/', 'not valid'), ('@scrape http://[::1]/', 'not valid'), ('@scrape localhost', 'not valid'),
     ('@scrape db.internal', 'Internal'), ('@scrape http://ex%61mple.com/', 'not valid'), ('@scrape http://example.com:99999/', 'not valid'),
     ('@scrape http://example.com/%2e%2e/x', 'not valid'),  # sent as /../x, and the next time as /x
-    ('@scrape http://-.-/', 'not valid'), ('@scrape http://example.com/' + 'a' * 2000, 'too long'),
+    ('@scrape http://-.-/', 'not valid'), ('@scrape http://example.com/' + 'a' * 2000, 'too long'), ('@crawl example.com ' + 'x' * 5000, 'too long'),
 ])
 def test_refusals(message, reason):
     with pytest.raises(ScrapeFailed, match=reason) as e:

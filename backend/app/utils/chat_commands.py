@@ -14,6 +14,7 @@ import requests
 from app.errors import ScrapeFailed
 from app.utils.url_utils import normalise_url
 
+MAX_MESSAGE = 2200  # an address of the greatest length and the words around it
 MAX_PAGES = 10000
 TAG = re.compile(r'@(scrape|crawl)(?=\s|$)', re.I)
 FILLERS = ('the', 'this', 'site', 'page', 'website')
@@ -34,6 +35,10 @@ def read_request(message):
     message = message.strip()
     plain = message.isascii() and message.isprintable()  # one line, nothing invisible, no letters that look like others
     tag = TAG.match(message)
+    if len(message) > MAX_MESSAGE:
+        if tag:
+            raise ScrapeFailed('The address is too long')
+        return None
     if tag:
         if not plain:
             raise ScrapeFailed('Write the request on one line, with plain letters only. Copy the address from the address bar of a browser')

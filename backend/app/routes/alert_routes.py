@@ -1,4 +1,4 @@
-"""What a logged-in user should know now: problems of the system, and their own failed scrapes"""
+"""What a logged-in user should know now: problems of the system, and their own failed scrapes and decided requests"""
 import time
 
 from flask import Blueprint, g, session
@@ -9,6 +9,7 @@ from app.models.agent_model import AgentModel
 from app.models.crawl_model import CrawlModel
 from app.models.job_model import JobModel
 from app.models.removal_model import RemovalModel
+from app.models.request_model import RequestModel
 from app.models.watch_model import WatchModel
 from app.routes.admin_routes import Invalid, body, invalid, ok
 from app.services.orchestrator import orchestrator
@@ -35,6 +36,9 @@ def _for_admins():
     if reported:
         pages = '1 reported page waits' if reported == 1 else f'{reported} reported pages wait'
         yield 'pages_reported', f'{pages} for your decision', None
+    requests = RequestModel.count_waiting()
+    if requests:
+        yield 'crawl_requests', f"{'1 crawl request waits' if requests == 1 else f'{requests} crawl requests wait'} for a decision", None
     paused = CrawlModel.count_paused_by_failures()
     if paused:
         sites = '1 site was' if paused == 1 else f'{paused} sites were'
@@ -51,7 +55,8 @@ def alerts():
     system = [*_tor(), *(_for_admins() if g.user['role_name'] == 'admin' else ())]
     jobs, count = JobModel.failures(user_id)
     return ok({'system': [{'key': key, 'message': message, 'since': since} for key, message, since in system],
-               'jobs': jobs, 'job_count': count, 'watches': WatchModel.unseen(user_id)})
+               'jobs': jobs, 'job_count': count, 'watches': WatchModel.unseen(user_id),
+               'requests': RequestModel.new_decisions(user_id)})
 
 
 @alert_bp.route('/alerts/jobs/seen', methods=['POST'])

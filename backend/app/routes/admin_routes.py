@@ -1,10 +1,12 @@
-from flask import Blueprint, jsonify, request, session
+from flask import Blueprint, g, jsonify, request, session
 
 import app.extensions as extensions
-from app.errors import ScrapeFailed
+from app.errors import ScrapeFailed, ScrapeRefused
 from app.middlewares.auth_required import admin_required
 from app.models.crawl_model import STATUSES, CrawlModel
 from app.models.job_model import JobModel
+from app.models.request_model import RequestModel
+from app.models.settings_model import Refused
 from app.services.crawler import crawler, in_thread
 from app.utils.blocklist import blocklist, read_list
 from app.utils.crawl_rules import host_of
@@ -12,11 +14,12 @@ from app.utils.url_utils import normalise_url
 
 admin_bp = Blueprint('admin', __name__)
 
-# name -> (lowest, highest) for numbers, or longest text
+# name -> (lowest, highest) for numbers, allowed words, or longest text
 SITE_FIELDS = {'max_depth': (0, 10), 'max_pages': (1, 10000), 'delay_seconds': (5, 3600), 'recrawl_hours': (0, 8760),
                'respect_robots': bool, 'all_languages': bool, 'category': 50, 'notes': 10000}
 SETTINGS_FIELDS = {'enabled': bool, 'active_from': (0, 23), 'active_to': (0, 23), 'max_requests_per_day': (1, 100000),
                    'stop_terms': 5000}
+DECISION_FIELDS = {'approve': bool, 'note': 500, 'max_pages': SITE_FIELDS['max_pages'], 'max_depth': SITE_FIELDS['max_depth']}
 NULLABLE = ('active_from', 'active_to', 'category', 'notes')
 MAX_URLS = 500
 
@@ -30,6 +33,7 @@ def invalid(e):
     return jsonify({'success': False, 'error': str(e)}), 400
 
 
+@admin_bp.errorhandler(Refused)
 def refused(e):
     """For the blueprints that change users and settings"""
     answer = {'success': False, 'error': str(e)}
@@ -59,6 +63,8 @@ def checked(data, fields):
             valid, hint = type(value) is bool, 'true or false'
         elif isinstance(rule, tuple):
             valid, hint = type(value) is int and rule[0] <= value <= rule[1], f'a number from {rule[0]} to {rule[1]}'
+        elif isinstance(rule, list):
+            valid, hint = isinstance(value, str) and value in rule, f"one of {', '.join(rule)}"
         else:
             valid, hint = isinstance(value, str) and len(value) <= rule, f'a text of up to {rule} characters'
         if not valid:
@@ -175,3 +181,33 @@ def crawl_again(site_id):
     if not CrawlModel.crawl_again(session['user_id'], site_id):
         return jsonify({'success': False, 'error': 'Only an approved site can be crawled'}), 409
     return site(site_id)
+
+
+@admin_bp.route('/admin/crawler/sites/<int:site_id>/readers/<int:user_id>', methods=['DELETE'])
+@admin_required
+def remove_reader(site_id, user_id):
+    """Take back what an approved crawl request gave: reading the crawled pages of the site"""
+    if not CrawlModel.remove_reader(session['user_id'], site_id, user_id):
+        return jsonify({'success': False, 'error': 'This user cannot read the pages of this site anyway'}), 404
+    return site(site_id)
+
+
+@admin_bp.route('/admin/crawl-requests')
+@admin_required
+def crawl_requests():
+    """Requests of users that wait for a decision, oldest first. Nothing about the chat"""
+    return ok({'requests': RequestModel.waiting(), 'count': RequestModel.count_waiting()})
+
+
+@admin_bp.route('/admin/crawl-requests/<int:request_id>/decision', methods=['POST'])
+@admin_required
+def decide_crawl_request(request_id):
+    """{"approve": true, "note": "...", "max_pages": 50, "max_depth": 2}. All but approve are optional"""
+    data = checked({name: value for name, value in body().items() if value is not None}, DECISION_FIELDS)
+    if 'approve' not in data:
+        raise Invalid('approve must be true or false')
+    try:
+        RequestModel.decide(g.user, request_id, data['approve'], data.get('note'), data.get('max_pages'), data.get('max_depth'))
+    except ScrapeRefused as e:
+        return jsonify({'success': False, 'error': str(e), 'code': e.code}), 403
+    return ok()

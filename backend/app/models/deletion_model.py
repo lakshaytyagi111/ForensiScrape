@@ -74,6 +74,7 @@ def remove_content(cursor, session_id, judged=False):
     """Everything that was saved of a page, in every table. judged: its address may not be opened again, so forget requests for it"""
     addresses = _addresses(cursor, session_id)
     FingerprintModel.remove(cursor, session_id)
+    _empty_requests(cursor, session_id, addresses, judged)  # first: confirming a request locks it before crawl_pages and scrape_jobs
     _empty_crawl_pages(cursor, session_id, addresses, judged)
     _empty_jobs(cursor, session_id, addresses, judged)
     _empty_runs(cursor, session_id)
@@ -95,6 +96,27 @@ def _addresses(cursor, session_id):
         if any(row['final_url'] == page['final_url'] for row in cursor.fetchall()):  # the database does not tell /a from /A
             return set()
     return {page['final_url'], page['original_url']}
+
+
+def _empty_requests(cursor, session_id, addresses, judged):
+    """
+    Requests from chats: for this page, or with an address that an answer took from it. Open ones end, unless a person may
+    still open that address.
+    """
+    cursor.execute(
+        """SELECT r.id FROM chat_requests r JOIN scrape_jobs j ON j.id = r.job_id WHERE j.session_id = %s
+           UNION SELECT r.id FROM run_pages p JOIN chat_requests r ON r.run_id = p.run_id WHERE p.session_id = %s AND r.status <> 'approved'""",
+        (session_id, session_id))
+    ids = {row['id'] for row in cursor.fetchall()}
+    if addresses:
+        cursor.execute(
+            """SELECT r.id FROM chat_requests r LEFT JOIN scrape_jobs j ON j.id = r.job_id WHERE r.url_hash IN %s
+               AND (%s OR NOT (r.status IN ('draft', 'waiting') OR COALESCE(j.status IN ('queued', 'running'), 0)))""",
+            (tuple(map(url_hash, addresses)), judged))
+        ids |= {row['id'] for row in cursor.fetchall()}
+    if ids:
+        cursor.execute("""UPDATE chat_requests SET url = '', note = NULL, status = IF(status IN ('draft', 'waiting'), 'cancelled', status)
+                          WHERE id IN %s""", (tuple(sorted(ids)),))
 
 
 def _empty_crawl_pages(cursor, session_id, addresses, judged):
@@ -132,9 +154,9 @@ def _empty_jobs(cursor, session_id, addresses, judged):
     changes = "url = '', message = %s, failure_seen = 1"
     cursor.execute(f'UPDATE scrape_jobs SET {changes} WHERE session_id = %s', (PAGE_REMOVED, session_id))
     if addresses:
-        # Failed attempts, by anybody. If the page may not come back, waiting ones end too: their worker gets ClaimLost
-        cursor.execute(f"""UPDATE scrape_jobs SET {changes}, status = 'failed', claim_token = NULL, lease_until = NULL
-                           WHERE url_hash IN %s AND session_id IS NULL AND (%s OR status = 'failed')""",
+        # Failed and cancelled attempts, by anybody. If the page may not come back, waiting ones end too: their worker gets ClaimLost
+        cursor.execute(f"""UPDATE scrape_jobs SET {changes}, status = IF(status = 'cancelled', status, 'failed'), claim_token = NULL, lease_until = NULL
+                           WHERE url_hash IN %s AND session_id IS NULL AND (%s OR status IN ('failed', 'cancelled'))""",
                        (PAGE_REMOVED, tuple(map(url_hash, addresses)), judged))
 
 

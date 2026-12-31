@@ -89,6 +89,8 @@ Security and anonymity
 
 Agents
 - An agent reads and proposes. Only `AgentModel.decide()`, called by a person, changes anything. Never approve automatically.
+- A scrape or crawl from the chat starts only from an address the user entered or picked, and only after the user confirmed it.
+  A model's output never creates or confirms a request.
 - `identifiers.py` runs on hostile pages: every pattern needs a bounded length, and a test in `test_hostile_pages_do_not_block`.
 - The investigator reads the database only through `library.Library`, whose page ids come from the login. New lookups must
   use its ids. Extend `test_nothing_of_another_user_reaches_the_model` with each one.

@@ -84,6 +84,15 @@ def job_status(job_id):
     return jsonify({'success': True, 'data': job})
 
 
+@scrap_bp.route('/scrap/jobs/<string:job_id>/cancel', methods=['POST'])
+@login_required
+def cancel_job(job_id):
+    """Stop a scrape. Answers with its state, which is not `cancelled` if it had ended before"""
+    if JobModel.cancel(job_id, session['user_id']):
+        scrape_worker.cancelled(job_id)
+    return job_status(job_id)
+
+
 @scrap_bp.route('/scrap/jobs/<string:job_id>/result', methods=['GET'])
 @login_required
 def job_result(job_id):

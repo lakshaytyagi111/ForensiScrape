@@ -2,7 +2,7 @@ import json
 
 import pytest
 
-from tests.agent_helpers import BTC, save
+from tests.agent_helpers import BTC, add_site, save
 from tests.test_identifiers import onion
 from tests.test_agents import ollama, work  # noqa: F401
 from tests.test_crawler import admin  # noqa: F401
@@ -49,6 +49,10 @@ def test_nothing_of_another_user_reaches_the_model(client, db, ollama, work):
     headers = {'Server': 'HarbourServer', 'Onion-Location': f'http://{onion()}/'}
     old, new = (own(1, 'http://hidden.test/', page(SECRET + extra) + '<a href="http://mine.test/">our friend</a>', headers) for extra in ('', ' today'))
     mine = own(2, 'http://mine.test/', page('Bread for everybody'))
+    # A crawl of this site was approved for user 2, but the crawler found the page of user 1 there and saved none itself
+    site = add_site(db, 'hidden.test', status='approved')
+    db.execute("INSERT INTO crawl_pages (site_id, url, url_hash, depth, status, last_session_id) VALUES (%s, 'x', 'x', 0, 'done', %s)", (site, new))
+    db.execute('INSERT INTO site_users (user_id, site_id) VALUES (2, %s)', (site,))
     arguments = {'list_sites': ['all', 'hidden'], 'list_pages': ['all', 'hidden'], 'search_pages': ['submarines northern'], 'read_page': [new],
                  'page_facts': [new], 'page_technical': [new], 'site_overview': ['hidden.test', new, mine], 'timeline': ['hidden.test', new, BTC],
                  'find_value': [BTC, 'harbour', onion()], 'list_values': ['all', 'software', 'onion'], 'related_sites': [mine, new, 'hidden.test'],

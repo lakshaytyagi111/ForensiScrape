@@ -4,6 +4,7 @@ from app.db_pool import get_db_connection, transaction
 from app.models.agent_model import without_removed
 from app.models.limit_model import LimitModel
 from app.models.removal_model import RemovalModel
+from app.models.request_model import RequestModel
 
 ACTIVE_PER_USER = 2  # not a setting: more would only wait, because one task runs at a time
 
@@ -64,7 +65,7 @@ class ChatModel:
 
     @staticmethod
     def get(user_id, chat_id):
-        """The chat with its newest 100 questions and answers, or None if it is not the user's"""
+        """The chat with its newest 100 questions and answers, and its requests. None if it is not the user's"""
         with get_db_connection() as conn, conn.cursor() as cursor:
             cursor.execute('SELECT id, title FROM chats WHERE id = %s AND user_id = %s', (chat_id, user_id))
             chat = cursor.fetchone()
@@ -74,6 +75,7 @@ class ChatModel:
                 """SELECT id, agent, input, status, steps, output, error, UNIX_TIMESTAMP(created_at) AS created_at
                    FROM agent_runs WHERE chat_id = %s ORDER BY id DESC LIMIT 100""", (chat_id,))
             chat['turns'] = _turns(cursor)
+            chat['requests'] = RequestModel.of_chat(cursor, user_id, chat_id)
             return chat
 
     @staticmethod

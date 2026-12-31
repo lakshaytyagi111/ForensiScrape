@@ -51,6 +51,7 @@ The larger plan, with agents and OSINT sources, is in `PLATFORM_PROPOSAL.md`. It
 | F21 | Identifiers that others post too are not a strong link between accounts | COMPLETED (2026-12-31) |
 | F23 | Report, hide and restore pages; blocked sites for users too; no return of removed pages | COMPLETED (2026-12-31), backend only |
 | F24 | Permanent deletion by an administrator; cases on hold | COMPLETED (2026-12-31), backend only |
+| F25 | Request scrapes and crawls in the chat, confirmed by the user, crawls approved by an administrator; cancel a scrape | COMPLETED (2026-12-31), backend only |
 | F11 | AI analysis | NOT STARTED: out of scope by owner's decision |
 | F12 | Image hashing | NOT STARTED: images are not fetched, by owner's decision |
 
@@ -68,6 +69,12 @@ The larger plan, with agents and OSINT sources, is in `PLATFORM_PROPOSAL.md`. It
 | S8 | Limits per user, set by administrators; scraping without an API key | COMPLETED (2026-12-31), with the pages in the frontend. The pages and routes for API keys are removed |
 
 ## Test record
+
+2027-01-01, requests from the chat (migration 015), Python 3.13.14, MariaDB 11.4, Windows: 1328 passed, 0 failed, 11 skipped (10 need a model), one file
+at a time (two older tests had to learn the new routes and the field `requests` of the alerts). New: `test_chat_requests.py` (55), with simultaneous
+transactions, and `test_chat_commands.py` (183). Six protections were taken out one by one, and each time a test failed. A minute of random requests,
+confirmations, cancellations, decisions, scrapes and deletions at once: 894 requests, 358 scrapes, no error and no scrape started twice. Not run: MySQL 8, a
+browser, Docker, a real process killed in the middle.
 
 2026-12-31, permanent deletion and cases on hold (migration 014), Python 3.13.14, MariaDB 11.4, Windows: every test file passed, in two runs
 (two older tests had to learn the new routes and the field `on_hold`). New: `test_deletion.py` (39): a stop before each single query, a hold and

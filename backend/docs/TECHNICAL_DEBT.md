@@ -78,6 +78,11 @@ Severity: HIGH = fix before real use, MEDIUM = plan it, LOW = when nearby.
 - State: permanent deletion removes the link texts, not the sites. Hiding removes neither.
 - Solution: none planned. The site itself may be known from elsewhere too.
 
+### D18. Watches do not look at crawled pages of others (LOW, OPEN)
+- Impact: who got a crawl approved can read its pages and ask about them, but watches compare only pages the user owns or scraped. The pages of a
+  crawl belong to the administrator who approved it.
+- Solution: let `WatchModel.check_new()` ask for every reader of the site.
+
 ## Resolved
 
 Tor rotation never worked · the clear Gemini key was sent to browsers · public fallback `SECRET_KEY` · scrapes lost on

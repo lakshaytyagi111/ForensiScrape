@@ -16,6 +16,7 @@ from app.models.watch_model import WatchModel
 from app.models.deletion_model import delete_next
 from app.models.job_model import ClaimLost, JobModel
 from app.models.removal_model import RemovalModel
+from app.models.request_model import RequestModel
 from app.models.settings_model import SettingsModel
 from app.utils.analyser_model import Analyser
 from app.utils.crawl_rules import has_stop_term
@@ -104,6 +105,7 @@ class ScrapeWorker:
                     log.warning('Recovered %d interrupted scrape(s)', recovered)
                 self.check_tor()
                 WatchModel.check_new()
+                RequestModel.delete_expired()
                 delete_next()  # only what an administrator decided to delete
                 if time.monotonic() > swept + SWEEP_SECONDS:  # last, so that an error in it stops nothing else
                     hidden = RemovalModel.sweep()
@@ -140,7 +142,7 @@ class ScrapeWorker:
         try:
             self._scrape(job)
         except ClaimLost:
-            log.warning('Job %s was taken over by another worker', job['id'])
+            log.warning('Job %s was cancelled, or taken over by another worker', job['id'])
         except TorUnavailable as e:
             # Its age alone says little: the job may have been queued long before a restart
             down_since = extensions.tor_manager.down_since
@@ -215,6 +217,10 @@ class ScrapeWorker:
     def _fail(self, job, message, counted=True):
         JobModel.fail(job, message, counted)
         self._notify(job, 'failed', message)
+
+    def cancelled(self, job_id):
+        """A user stopped this scrape. If a worker is busy with it, that one notices when it writes"""
+        self._notify({'id': job_id}, 'cancelled', 'Cancelled')
 
     @staticmethod
     def _notify(job, status, message):

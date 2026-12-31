@@ -39,6 +39,7 @@ flowchart LR
 | Tor down | Job requeued every 15 s without using attempts. It fails only when both the job and the outage are older than 10 minutes |
 | Site error, timeout | Retried on a new circuit with growing delay; 4xx, files and oversized pages are not retried |
 | Database down | Requests get 503; nobody is logged out and no failed login is counted. Workers retry the save 5 times, then leave the job to its lease |
+| The user cancels | `POST /scrap/jobs/<id>/cancel` sets `cancelled` and takes the claim away. A request under way ends by itself; nothing of it is saved |
 | Browser offline or reloaded | The job continues; the page finds it again through `sessionStorage` |
 
 ## Alerts
@@ -50,7 +51,8 @@ flowchart LR
   migration 010 stay quiet.
 - **`tor_down`** (everybody) appears when `down_since` is more than 30 seconds ago. A site that does not answer never causes it.
 - **`crawler_paused`** (number of sites paused after failures), **`agents`** (no model), **`blocklist_missing`** (no abuse list, so no
-  onion site is opened) and **`pages_reported`** (reports waiting for a decision) are for administrators.
+  onion site is opened), **`pages_reported`** and **`crawl_requests`** (both waiting for a decision) are for administrators.
+- **Decided crawl requests** of the user, until `POST /chats/requests/seen` names them.
 
 The page asks every 15 seconds while its tab is visible (`frontend/src/services/alerts.ts`, one loop for all pages), so `GET /alerts` is left
 out of the request log. It marks only failures that it has shown.
@@ -262,8 +264,8 @@ questions. `gemma4-6gb` and `qwen3:8b` passed the same checks. Far too few to cl
 ### Investigator chat
 
 - **Whose data:** `library.py` is the investigator's only way to the database. It fixes the ids of the user's pages from the login
-  before the model runs: pages they scraped, and pages their scrapes were given. Every query is limited to these ids. Pages the
-  crawler saved belong to the admin who approved the site. The model never names a user, so it cannot ask for another one.
+  before the model runs: pages they scraped, pages their scrapes were given, and what the crawler saved of a site whose crawl was approved
+  for them (`site_users`). Every query is limited to these ids. Pages the crawler saved belong to the admin who approved the site. The model never names a user, so it cannot ask for another one.
 - **Lookups** (`lookups.py`) read what is saved: sites, pages, text, contacts, technical data with all response headers, timeline,
   shared values, related sites with the strength of each reason, and differences. Add to one of these before adding another:
   models choose worse from a longer list.
@@ -280,6 +282,34 @@ questions. `gemma4-6gb` and `qwen3:8b` passed the same checks. Far too few to cl
   any quote is marked as such. Ordinary sentences are not checked, so an answer can still be wrong.
 - **Limits:** 8 lookups, 14 model calls (one more try if the model crashes) and 10 minutes per question; 2 at a time per user, and a number a day that administrators set ("Limits per user").
 - One question at a time for all users: with many users this queue is the bottleneck.
+
+### Scrapes and crawls from the chat
+
+`request_model.py` holds them in `chat_requests`. None of this needs a model, so it also works while the agents are off.
+
+- **Only the user asks.** `chat_commands.read_request()` looks at the message that was just typed, and at nothing else: not at pages, answers or
+  earlier messages. "@scrape ADDRESS", "@crawl ADDRESS up to 20 pages" and a few short sentences are requests; all else is a question.
+- **Written down, shown, confirmed.** The address goes through `read_address()`, and that result is stored, shown and fetched. Only
+  `POST /chats/requests/<id>/confirm` starts something, and its body is empty: what was shown cannot be changed on the way.
+- **From an answer** (`run_id`) an address can only become a scrape of one page, only if code found it in that answer, and the request says so
+  (`origin`), because a page may have steered the answer.
+- **Everything is checked twice**, when it is made and when it is confirmed: account, role, the settings `chat_scrape` and `chat_crawl`, limits,
+  blocked sites, the abuse list, removed pages. A refused confirmation leaves the request as it is.
+- **One confirmation, one job.** The user is locked, then the request; the job and the new state are one transaction. A repeated click finds the
+  state changed and starts nothing; a crash leaves both or neither. If the user is scraping the address already, the request follows that
+  scrape and may not stop it (`started_job`).
+- **Crawls** by administrators start at once. Those of users wait for one (`/admin/crawl-requests`, which shows name, address and numbers, never the
+  chat). Users can ask for `chat_crawl_pages` pages and 2 links deep; more is cut when the request is made (`asked_pages` keeps the wish).
+- **A request never changes a decision:** a paused or blocked site is refused, and an approved one keeps its options. A site that was only
+  discovered gets the numbers of the request.
+- **Reading the result:** an approval adds the user to `site_users`. That opens all pages the crawler saved of the site, earlier ones too, but none that
+  only another user scraped. It ends when an administrator removes the user (`DELETE /admin/crawler/sites/<id>/readers/<user>`), when the site is
+  blocked, or when the account is deactivated.
+- **States:** `draft`, `waiting`, `approved`, `declined`, `cancelled`. `expired` is calculated when reading (drafts after 24 hours, waiting ones after 14
+  days); the row goes 7 days later. At most 10 open crawl requests and 50 open scrape requests per user.
+- Requests are never given to a model and use up no questions. Crawls count toward no limit of the user, but who may not scrape at all
+  (a limit of 0) may not ask for a crawl either.
+- **Lock order:** `install_settings` (administrators), user, request, then `crawl_sites` and `crawl_pages`, or `scrape_jobs`.
 
 ### Cases and watches
 
@@ -334,7 +364,7 @@ administrator orders it, see below.
   crawler's directory took over (title, link texts, addresses in messages) is cleaned before it, in steps that can be repeated, because saving a
   page locks those tables in another order.
 - **`remove_content()` names every table.** A new column with a session id makes `test_deletion.py` fail until it is added in both places.
-- **What stays in the database:** the row in `removed_pages` (number, hashes, who and when), empty jobs, crawler pages, answers and case entries, the
+- **What stays in the database:** the row in `removed_pages` (number, hashes, who and when), empty jobs, requests, crawler pages, answers and case entries, the
   site itself in the directory, and all that people wrote themselves: questions, titles, notes, watches. `scrape_jobs.session_id` stays, so that
   an address that only led to the page is refused too.
 - **What stays elsewhere:** backups, the log files of the database, unused space in its data files, and server log files.
@@ -363,7 +393,7 @@ It works only if `account_comparison` is on: off in a new installation, on after
   administrators add users and give or take the admin role in the panel. Registration is closed until an administrator opens it.
 - **Setup link instead of a temporary password:** `setup_links` holds the SHA-256 of a random token, valid once and for 72 hours. A link
   made in the panel ends the old password and all logins at once. A link made on the server leaves the password until it is used,
-  so that a mistake there cannot lock out the last administrator. Deactivating a user deletes the link.
+  so that a mistake there cannot lock out the last administrator. Deactivating a user deletes the link, and the right to read crawled sites.
 - **Administrator writes** go through `admin_transaction()`: it locks the one row of `install_settings`, then reads the actor again
   (active, admin, same `session_version`). Nobody can change the own account there. So two administrators who act on each other cannot
   both succeed, one always remains, and nothing has to be counted. Lock order: `install_settings`, `users`, the changed row, `crawl_sites`.
@@ -401,6 +431,7 @@ but can change their own limits. Every change is logged.
 | Answered with an earlier result (`reused`) | No. While it waits it does, because nobody knows yet |
 | The same address again while it still waits or runs | No: it is the same job |
 | Several attempts of one scrape | Once |
+| Cancelled | No, if no attempt was made. Else yes, because the site was probably contacted |
 | Failed after the site was contacted, or given up after crashes | Yes |
 | Refused before the first contact (abuse list, blocked site, removed page), or Tor was away until the end | No, unless an earlier attempt reached the site |
 
@@ -436,6 +467,7 @@ calculated on request, never stored.
   `scraping_sessions` and its `scraped_*` tables. Rebuilt from the queries in the code, because the original definition
   was lost. Existing tables are left as they are.
 - `001_scrape_jobs.sql`: the queue.
+- `015_chat_requests.sql`: `chat_requests`, `site_users`, three settings. `scrape_jobs.status` can be `cancelled`.
 - `014_case_hold.sql`: `cases.hold_at` and `hold_by`, and keys on the page number in `scrape_jobs`, `crawl_pages` and `alerts`.
 - `013_removed_pages.sql`: `removed_pages`, `run_pages`, `case_item_pages`, the view `visible_sessions`, `blocked_hosts.source`, three settings,
   and `install_settings.page_links_filled`. **A migration that adds a column to `scraping_sessions` must create the view again** (a test checks

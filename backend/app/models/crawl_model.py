@@ -280,6 +280,7 @@ class CrawlModel:
             cursor.execute(
                 """UPDATE crawl_sites SET status = 'blocked', status_reason = %s, title = NULL, link_text = NULL,
                        claim_token = NULL, lease_until = NULL WHERE id = %s""", (reason, site['id']))
+            cursor.execute('DELETE FROM site_users WHERE site_id = %s', (site['id'],))
             RemovalModel.hide_hosts(cursor, [site['host']])
             CrawlModel._log(cursor, None, f"{site['host']}: blocked. {reason}")
         blocklist.forget()
@@ -359,6 +360,45 @@ class CrawlModel:
             return site['id']
 
     @staticmethod
+    def approve_requested(cursor, admin_id, url, host, options):
+        """
+        As add_site, for a request from a chat, which never changes what an administrator decided: a paused or blocked site
+        gives None, an approved one keeps its options. Returns (id, whether it kept them).
+        """
+        cursor.execute("""INSERT IGNORE INTO crawl_sites (host, start_url, status, created_at)
+                          VALUES (%s, %s, 'discovered', NOW())""", (host, url))
+        cursor.execute('SELECT id, status FROM crawl_sites WHERE host = %s FOR UPDATE', (host,))
+        site = cursor.fetchone()
+        if site['status'] in ('paused', 'blocked'):
+            return None
+        kept = site['status'] == 'approved'
+        if not kept:
+            cursor.execute(f"UPDATE crawl_sites SET {', '.join(f'{k} = %s' for k in options)} WHERE id = %s", (*options.values(), site['id']))
+        CrawlModel._add_pages(cursor, site['id'], [url], 0, 1)
+        CrawlModel._set_status(cursor, admin_id, [site['id']], 'approved')
+        return site['id'], kept
+
+    @staticmethod
+    def states(cursor, hosts):
+        """{host: status} of those that are in the directory"""
+        if not hosts:
+            return {}
+        cursor.execute('SELECT host, status FROM crawl_sites WHERE host IN %s', (tuple(hosts),))
+        return {row['host']: row['status'] for row in cursor.fetchall()}
+
+    @staticmethod
+    def remove_reader(user_id, site_id, reader_id):
+        """The user cannot read the crawled pages any more. False if that was so before"""
+        with transaction() as conn, conn.cursor() as cursor:
+            if not cursor.execute('DELETE FROM site_users WHERE site_id = %s AND user_id = %s', (site_id, reader_id)):
+                return False
+            cursor.execute('SELECT (SELECT host FROM crawl_sites WHERE id = %s) AS host, (SELECT username FROM users WHERE id = %s) AS reader',
+                           (site_id, reader_id))
+            names = cursor.fetchone()
+            CrawlModel._log(cursor, user_id, f"{names['host']}: {names['reader'] or 'a deleted user'} cannot read its pages any more")
+            return True
+
+    @staticmethod
     def update_site(user_id, site_id, changes):
         """Change limits, category or notes. False if there is no such site."""
         with transaction() as conn, conn.cursor() as cursor:
@@ -410,6 +450,7 @@ class CrawlModel:
             CrawlModel._log(cursor, user_id, f"{site['host']}: {status}")
         if status == 'blocked' and sites:
             cursor.execute('UPDATE crawl_sites SET title = NULL, link_text = NULL WHERE id IN %s', (tuple(s['id'] for s in sites),))
+            cursor.execute('DELETE FROM site_users WHERE site_id IN %s', (tuple(s['id'] for s in sites),))
             RemovalModel.hide_hosts(cursor, [s['host'] for s in sites])
         if status == 'approved':
             # Also for a site that was approved already and got a new page. Never earlier than planned:
@@ -459,6 +500,9 @@ class CrawlModel:
                    WHERE p.site_id = %s ORDER BY p.depth, p.id LIMIT 200""", (site_id,))
             site['pages'] = list(cursor.fetchall())
             CrawlModel._leave_out_removed(cursor, site)
+            cursor.execute('SELECT u.id, u.username FROM site_users r JOIN users u ON u.id = r.user_id WHERE r.site_id = %s ORDER BY u.username',
+                           (site_id,))
+            site['readers'] = list(cursor.fetchall())  # who got its pages through a request in a chat
             for name, here, there in (('links_to', 'from_site_id', 'to_site_id'), ('linked_by', 'to_site_id', 'from_site_id')):
                 cursor.execute(
                     f"""SELECT s.id, s.host, s.status, COALESCE(s.title, s.link_text) AS title

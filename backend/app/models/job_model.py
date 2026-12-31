@@ -36,13 +36,9 @@ class JobModel:
         digest = url_hash(url)
         # One request of a user at a time: else two could pass the limits together
         cursor.execute('SELECT id FROM users WHERE id = %s FOR UPDATE', (user_id,))
-        cursor.execute(
-            """SELECT id FROM scrape_jobs
-               WHERE user_id = %s AND url_hash = %s AND status IN ('queued', 'running') LIMIT 1""",
-            (user_id, digest))
-        active = cursor.fetchone()
+        active = JobModel.find_active(cursor, user_id, url)
         if active:
-            return active['id']
+            return active
         RemovalModel.refuse_address(url, cursor)
 
         LimitModel.check_scrape(cursor, user_id)
@@ -66,6 +62,28 @@ class JobModel:
                VALUES (%s, %s, %s, %s, %s, %s, 'Waiting to start', NOW(), NOW(), NOW())""",
             (job_id, user_id, api_key_id, url, digest, bool(force_refresh)))
         return job_id
+
+    @staticmethod
+    def find_active(cursor, user_id, url):
+        """Id of the scrape of this address that the user is waiting for, or None"""
+        cursor.execute(
+            """SELECT id FROM scrape_jobs
+               WHERE user_id = %s AND url_hash = %s AND status IN ('queued', 'running') LIMIT 1""", (user_id, url_hash(url)))
+        return (cursor.fetchone() or {}).get('id')
+
+    @staticmethod
+    def cancel(job_id, user_id, cursor=None):
+        """
+        False if it has ended already. A request that is under way is not cut off, but its worker lost the claim and saves
+        nothing. It is free only if nothing was sent to the site.
+        """
+        if cursor is None:
+            with get_db_connection() as conn, conn.cursor() as cursor:
+                return JobModel.cancel(job_id, user_id, cursor)
+        return cursor.execute(
+            """UPDATE scrape_jobs SET status = 'cancelled', message = 'Cancelled', claim_token = NULL, lease_until = NULL,
+                   counted = IF(attempts = 0, 0, counted), updated_at = NOW()
+               WHERE id = %s AND user_id = %s AND status IN ('queued', 'running')""", (job_id, user_id)) > 0
 
     @staticmethod
     def get(job_id, user_id):

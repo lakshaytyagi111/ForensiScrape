@@ -1,4 +1,4 @@
-"""Migrations 010 to 014 on databases of different age, in the order in which they can arrive"""
+"""Migrations 010 to 015 on databases of different age, in the order in which they can arrive"""
 import os
 import shutil
 
@@ -227,6 +227,42 @@ def test_case_hold_on_an_empty_database_and_back(old):
     assert old.apply(lambda name: name < '015') == [HOLD] and hold_schema(old) == whole
 
 
+REQUESTS = '015_chat_requests.sql'
+
+
+def request_schema(cursor):
+    cursor.execute("""SELECT TABLE_NAME AS t, COLUMN_NAME AS c FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE()
+                      AND (TABLE_NAME IN ('chat_requests', 'site_users') OR COLUMN_NAME LIKE 'chat\\_%'  AND TABLE_NAME = 'install_settings')""")
+    return {(row['t'], row['c']) for row in cursor.fetchall()}
+
+
+def test_chat_requests_on_a_database_with_data_and_back(old):
+    import re
+    old.apply(lambda name: name < '015')
+    old.execute("INSERT INTO chats (id, user_id, title, created_at, updated_at) VALUES (7, 1, 't', NOW(), NOW())")
+    assert old.apply(lambda name: name < '016') == [REQUESTS] and old.apply(lambda name: name < '016') == []
+    old.execute('SELECT chat_scrape, chat_crawl, chat_crawl_pages FROM install_settings')
+    assert old.fetchall() == [{'chat_scrape': 'everyone', 'chat_crawl': 'everyone', 'chat_crawl_pages': 50}]
+    insert = "INSERT INTO chat_requests (chat_id, user_id, kind, url, url_hash, origin, created_at, expires_at) VALUES (7, 1, 'scrape', 'u', 'h', 'typed', NOW(), NOW())"
+    old.execute(insert)
+    old.execute("UPDATE install_settings SET chat_crawl = 'off'")
+    old.execute('DELETE FROM schema_migrations WHERE name = %s', (REQUESTS,))
+    assert old.apply(lambda name: name < '016') == [REQUESTS]  # again after a stop: nothing is lost
+    old.execute('SELECT status, chat_crawl FROM chat_requests, install_settings')
+    assert old.fetchall() == [{'status': 'draft', 'chat_crawl': 'off'}]
+    old.execute('DELETE FROM chats')
+    old.execute('SELECT COUNT(*) AS n FROM chat_requests')
+    assert old.fetchone()['n'] == 0
+
+    whole = request_schema(old)
+    comment = re.search(r'Rollback: (.*?)\nCREATE', (MIGRATIONS / REQUESTS).read_text(encoding='utf-8'), re.S)[1].replace('\n--', ' ')
+    for statement in filter(str.strip, comment.split(';')):
+        old.execute(statement)
+    assert request_schema(old) == set()
+    old.execute('DELETE FROM schema_migrations WHERE name = %s', (REQUESTS,))
+    assert old.apply(lambda name: name < '016') == [REQUESTS] and request_schema(old) == whole
+
+
 def test_the_view_has_every_column(old):
     """A later migration that adds a column to scraping_sessions must create the view again"""
     old.apply(lambda name: True)
@@ -248,9 +284,9 @@ def test_the_rights_of_a_normal_installation_are_enough(old, monkeypatch):
     try:
         monkeypatch.setattr(Config, 'DB_USER', 'fs_test')
         monkeypatch.setattr(Config, 'DB_PASSWORD', 'invented')
-        assert old.apply(lambda n: True)[-2:] == [REMOVED, HOLD]
-        old.execute('DELETE FROM schema_migrations WHERE name IN (%s, %s)', (REMOVED, HOLD))
-        assert old.apply(lambda n: True) == [REMOVED, HOLD]  # CREATE OR REPLACE needs DROP as well
+        assert old.apply(lambda n: True)[-3:] == [REMOVED, HOLD, REQUESTS]
+        old.execute('DELETE FROM schema_migrations WHERE name IN (%s, %s, %s)', (REMOVED, HOLD, REQUESTS))
+        assert old.apply(lambda n: True) == [REMOVED, HOLD, REQUESTS]  # CREATE OR REPLACE needs DROP as well
         conn = pymysql.connect(host='127.0.0.1', port=Config.DB_PORT, user='fs_test', password='invented', database=name, autocommit=True)
         with conn.cursor() as cursor:
             cursor.execute('SELECT COUNT(*) FROM visible_sessions')

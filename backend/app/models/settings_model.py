@@ -6,9 +6,11 @@ from app.models.log_model import LogModel
 
 CACHE_SECONDS = 10
 
-# What an administrator can change: bool, (lowest, highest) or the longest text
+WHO_MAY = ['off', 'admins', 'everyone']
+# What an administrator can change: bool, (lowest, highest), a list of words or the longest text
 SETTINGS = {'registration_open': bool, 'operator_name': 200, 'operator_contact': 200, 'abuse_contact': 200, 'purpose': 2000,
-            'require_blocklist': bool, 'stop_terms_for_users': bool, 'account_comparison': bool}
+            'require_blocklist': bool, 'stop_terms_for_users': bool, 'account_comparison': bool,
+            'chat_scrape': WHO_MAY, 'chat_crawl': WHO_MAY, 'chat_crawl_pages': (1, 10000)}
 # Limits per user: (lowest, highest). They are defaults; limit_model.py has the exceptions and the checks
 LIMITS = {'scrapes_per_hour': (0, 10000), 'scrapes_per_day': (0, 100000), 'active_scrapes': (0, 1000), 'questions_per_day': (0, 100000)}
 UNLIMITED = 'unlimited'  # in the API; NULL in the database

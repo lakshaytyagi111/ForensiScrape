@@ -105,6 +105,9 @@ def world(admin, db, work, ollama):
     db.execute("INSERT INTO watches (id, user_id, kind, value, created_at) VALUES (1, 1, 'word', 'bread', NOW())")
     db.execute("INSERT INTO alerts (watch_id, session_id, detail, created_at) VALUES (1, %s, 'Quokka bread', NOW())", (World.page,))
     World.chat = ask(admin, 'What do they bake?')
+    db.execute("""INSERT INTO chat_requests (chat_id, user_id, kind, url, url_hash, origin, note, status, job_id, created_at, expires_at) VALUES
+                  (%s, 1, 'scrape', %s, %s, 'typed', 'Quokka', 'approved', 'done', NOW(), NOW()), (%s, 1, 'crawl', %s, %s, 'typed', NULL, 'waiting', NULL, NOW(), NOW())""",
+               (World.chat, URL, url_hash(URL)) * 2)
     World.run = work(step('read_page', World.page), step('answer'), reply('Quokka bread', World.page, 'Quokka bread every morning'))['id']
     World.case = new_case(admin, World.page)
     assert admin.post(f'/cases/{World.case}/items', json={'run_id': World.run}).status_code == 200
@@ -131,7 +134,8 @@ def test_nothing_of_the_page_stays(admin, client, db, world):
     # In every table that can hold text of a page
     assert {t for t, text in before.items() if any(s in text for s in SECRETS)} == {
         'scraping_sessions', 'scraped_emails', 'scraped_crypto_addresses', 'scraped_images', 'scraped_urls', 'scraped_redirects', 'page_captures',
-        'page_fingerprints', 'crawl_sites', 'crawl_pages', 'scrape_jobs', 'alerts', 'agent_runs', 'case_items'}
+        'page_fingerprints', 'crawl_sites', 'crawl_pages', 'scrape_jobs', 'alerts', 'agent_runs', 'case_items',
+        'chat_requests'}
     db.execute('SELECT body_sha256, content_sha256 FROM page_captures WHERE session_id = %s', (world.page,))
     hashes = db.fetchone()
     report(client(2), world.page, URL)

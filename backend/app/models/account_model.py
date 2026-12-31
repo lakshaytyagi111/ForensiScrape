@@ -129,6 +129,7 @@ class AccountModel:
                     cursor.execute('UPDATE users SET is_active = 0, session_version = session_version + 1 WHERE id = %s', (user_id,))
                     # Else an old link would work again after a later activation
                     cursor.execute('DELETE FROM setup_links WHERE user_id = %s', (user_id,))
+                    cursor.execute('DELETE FROM site_users WHERE user_id = %s', (user_id,))  # the crawled pages somebody approved
                 LogModel.add(cursor, actor['id'], 'users', f"{'Activated' if is_active else 'Deactivated'} {user['username']}")
 
     @staticmethod

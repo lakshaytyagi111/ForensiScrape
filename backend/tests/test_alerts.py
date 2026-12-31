@@ -50,7 +50,7 @@ def fail(client, worker, db, tor, url='http://gone.test/'):
 
 def test_a_failure_is_shown_to_its_owner_only(client, worker, db, tor):
     me, other = client(1), client(2)
-    assert alerts(me) == {'system': [], 'jobs': [], 'job_count': 0, 'watches': 0}
+    assert alerts(me) == {'system': [], 'jobs': [], 'job_count': 0, 'watches': 0, 'requests': []}
     job = fail(me, worker, db, tor)
     shown = alerts(me)
     assert shown['job_count'] == 1 and shown['jobs'] == [{

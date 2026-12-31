@@ -26,10 +26,13 @@ COMMON_HEADERS = {'date', 'content-length', 'content-type', 'connection', 'set-c
 class Library:
 
     def __init__(self, user_id):
+        # Of a site whose crawl was approved for this user: what the crawler saved, never what only another user scraped
         rows = query(
             """SELECT id FROM visible_sessions WHERE user_id = %s
                UNION SELECT s.id FROM scrape_jobs j JOIN visible_sessions s ON s.id = j.session_id WHERE j.user_id = %s AND j.status = 'done'
-               ORDER BY id DESC LIMIT %s""", (user_id, user_id, MAX_PAGES))
+               UNION SELECT s.id FROM site_users u JOIN crawl_pages p ON p.site_id = u.site_id JOIN crawl_captures c ON c.page_id = p.id
+                     JOIN visible_sessions s ON s.id = c.session_id WHERE u.user_id = %s
+               ORDER BY id DESC LIMIT %s""", (user_id, user_id, user_id, MAX_PAGES))
         self.ids = frozenset(row['id'] for row in rows)
         self._in = tuple(self.ids) or (0,)  # "IN ()" is not valid SQL
 
