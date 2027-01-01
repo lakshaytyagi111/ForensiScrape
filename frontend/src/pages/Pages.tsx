@@ -1,336 +1,203 @@
-import { useRef, useState } from "react";
-import AppLink from "../components/AppLink";
-import LimitUsage from "../components/LimitUsage";
-import LongList from "../components/LongList";
-import LongText from "../components/LongText";
-import SaveToCase from "../components/SaveToCase";
-import { Button } from "../components/ui/button";
-import { useNewQuery } from "../hooks/useNewQuery";
-import { useScrapeJob, type ScrapeResult } from "../hooks/useScrapeJob";
-import { SCRAPE_LIMITS } from "../services/limits";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
+import AddressWarning from '../components/AddressWarning'
+import AppLink from '../components/AppLink'
+import CopyButton from '../components/CopyButton'
+import FirstSteps from '../components/FirstSteps'
+import LimitUsage from '../components/LimitUsage'
+import LoadFailed from '../components/LoadFailed'
+import SaveToCase from '../components/SaveToCase'
+import TextField from '../components/TextField'
+import { Button } from '../components/ui/button'
+import { useLoad } from '../hooks/useLoad'
+import { useNewQuery } from '../hooks/useNewQuery'
+import { useScrapeJob } from '../hooks/useScrapeJob'
+import { getAbout } from '../services/about'
+import api from '../services/api'
+import { SCRAPE_LIMITS } from '../services/limits'
+import { timeText } from '../services/time'
+import type { ScrapSession } from '../services/types'
+import { cleanTitle, hostOf } from '../services/utils'
 
-type BlockType = Exclude<keyof ScrapeResult, 'session_id' | 'final_url' | 'fetched_at'>;
-
-const BLOCKS: { type: BlockType; title: string; badge: string }[] = [
-  { type: "html_content", title: "HTML Content", badge: "bg-blue-100 text-blue-800" },
-  { type: "crypto_addresses", title: "Crypto Addresses", badge: "bg-gray-100 text-gray-800" },
-  { type: "mail", title: "E-mail addresses found", badge: "bg-yellow-100 text-yellow-800" },
-  { type: "urls", title: "URLs Found", badge: "bg-cyan-100 text-cyan-800" },
-  { type: "images_data", title: "Images Found", badge: "bg-purple-100 text-purple-800" },
-];
-
-const time = (value: string) => new Date(value).toLocaleString();
-
-export default function Scrap() {
-  const [url, setUrl] = useState(() => new URLSearchParams(window.location.search).get("url") ?? "");
-  useNewQuery("url", setUrl);
-  const [forceRefresh, setForceRefresh] = useState(false);
-  const [formError, setFormError] = useState<string | null>(null);
-  const job = useScrapeJob();
-  const startButton = useRef<HTMLButtonElement>(null);
-  const error = formError || job.error;
-
-  /* ---------------- Render helpers ---------------- */
-  const renderHtmlContent = (data: ScrapeResult['html_content']) => {
-    try {
-      return (
-        <div className="space-y-3">
-          <div className="grid grid-cols-1 gap-2 text-sm">
-            <div><strong>Page Title:</strong> {data?.title || 'N/A'}</div>
-            <div>
-              <strong>Page Redirects:</strong><br />
-              {data?.redirects?.length ? data.redirects.map((r, idx) => (
-                <div key={idx} className="break-all">{r.url || 'Unknown'}</div>
-              )) : 'N/A'}
-            </div>
-            <div className="break-all"><strong>Page Favicon:</strong> {data?.favicon || 'N/A'}</div>
-            <div><strong>Content Length:</strong> {data?.content ? data.content.length : 0} characters</div>
-            <div><strong>Meta Description:</strong> {data?.meta_description || 'N/A'}</div>
-          </div>
-          <div>
-            <strong className="text-sm">HTML Content:</strong>
-            <LongText text={data?.content || 'No content'} />
-          </div>
-        </div>
-      );
-    } catch (err) {
-      return <div className="text-danger text-sm">Error rendering HTML content: {String(err)}</div>;
-    }
-  };
-
-  const renderUrls = (data: ScrapeResult['urls']) => {
-    try {
-      const urlObjects = data.urls;
-
-      return (
-        <div className="space-y-3">
-          <div className="text-sm"><strong>Total URLs:</strong> {urlObjects.length}</div>
-          <LongList items={urlObjects}>{shown => (
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm border-collapse">
-                <thead className="bg-muted/50">
-                  <tr>
-                    <th className="border p-2 text-left w-[30%]">Text</th>
-                    <th className="border p-2 text-left">URL</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {urlObjects.length > 0 ? shown.map((obj, idx) => (
-                    <tr key={idx} className="hover:bg-muted/30">
-                      <td className="border p-2 [overflow-wrap:anywhere]">{obj?.text || '—'}</td>
-                      <td className="border p-2">
-                        <code className="text-xs break-all">{obj?.url || '—'}</code>
-                      </td>
-                    </tr>
-                  )) : (
-                    <tr>
-                      <td colSpan={2} className="border p-2 text-center text-muted-foreground">No URLs found</td>
-                    </tr>
-                  )}
-                </tbody>
-              </table>
-            </div>
-          )}</LongList>
-        </div>
-      );
-    } catch (err) {
-      return <div className="text-danger text-sm">Error rendering URLs: {String(err)}</div>;
-    }
-  };
-
-  const renderMails = (data: ScrapeResult['mail']) => {
-    try {
-      const regular = data.regular_mails;
-      const maybe = data.maybe_mails;
-
-      return (
-        <div className="space-y-4">
-          <div>
-            <div className="text-sm mb-2"><strong>E-mail addresses:</strong> {regular.length}</div>
-            <div className="bg-muted/50 p-3 rounded-md max-h-[200px] overflow-y-auto">
-              {regular.length > 0 ? (
-                <LongList items={regular}>{shown => shown.map((email, idx) => (
-                  <div key={idx} className="text-xs mb-1 break-all"><code>{email || 'Unknown'}</code></div>
-                ))}</LongList>
-              ) : (
-                <div className="text-sm text-muted-foreground">No e-mail addresses found</div>
-              )}
-            </div>
-          </div>
-          <div>
-            <div className="text-sm mb-2"><strong>Possible addresses, rebuilt from disguised text. Check them on the page.</strong> ({maybe.length})</div>
-            <div className="bg-muted/50 p-3 rounded-md max-h-[200px] overflow-y-auto">
-              {maybe.length > 0 ? (
-                <LongList items={maybe}>{shown => shown.map((email, idx) => (
-                  <div key={idx} className="text-xs mb-1 break-all"><code>{email || 'Unknown'}</code></div>
-                ))}</LongList>
-              ) : (
-                <div className="text-sm text-muted-foreground">None found</div>
-              )}
-            </div>
-          </div>
-        </div>
-      );
-    } catch (err) {
-      return <div className="text-danger text-sm">Error rendering e-mail addresses: {String(err)}</div>;
-    }
-  };
-
-  const renderCrypto = (data: ScrapeResult['crypto_addresses']) => {
-    try {
-      const cryptoData = data.crypto_addresses;
-      const entries = Object.entries(cryptoData);
-
-      return (
-        <div className="space-y-4">
-          <div className="text-sm"><strong>Total Blockchains:</strong> {entries.length}</div>
-          {entries.length > 0 ? entries.map(([blockchain, addresses]) => (
-            <div key={blockchain}>
-              <h6 className="text-sm font-semibold uppercase mb-2">{blockchain || 'Unknown'}</h6>
-              <LongList items={addresses}>{shown => (
-              <div className="overflow-x-auto">
-                <table className="w-full text-sm border-collapse">
-                  <thead className="bg-muted/50">
-                    <tr>
-                      <th className="border p-2 text-left w-12">#</th>
-                      <th className="border p-2 text-left">Address</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {addresses.length > 0 ?
-                      shown.map((addr, idx) => (
-                        <tr key={idx} className="hover:bg-muted/30">
-                          <td className="border p-2">{idx + 1}</td>
-                          <td className="border p-2"><code className="text-xs break-all">{addr || 'Invalid'}</code></td>
-                        </tr>
-                      )) : (
-                        <tr>
-                          <td colSpan={2} className="border p-2 text-center text-muted-foreground">No addresses found</td>
-                        </tr>
-                      )
-                    }
-                  </tbody>
-                </table>
-              </div>
-              )}</LongList>
-            </div>
-          )) : (
-            <div className="text-sm text-muted-foreground">No crypto addresses found</div>
-          )}
-        </div>
-      );
-    } catch (err) {
-      return <div className="text-danger text-sm">Error rendering crypto addresses: {String(err)}</div>;
-    }
-  };
-
-  const renderImages = (data: ScrapeResult['images_data']) => {
-    try {
-      const { images } = data;
-
-      return (
-        <div className="space-y-4">
-          <div className="text-sm"><strong>Total Images:</strong> {images.length}</div>
-          <p className="text-sm text-muted-foreground">Images are never downloaded. Only their address and description are saved.</p>
-          <LongList items={images}>{shown => (
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm border-collapse">
-                <thead className="bg-muted/50">
-                  <tr>
-                    <th className="border p-2 text-left w-12">#</th>
-                    <th className="border p-2 text-left">Description</th>
-                    <th className="border p-2 text-left">Address</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {images.length > 0 ? shown.map((img, idx) => (
-                    <tr key={idx} className="hover:bg-muted/30">
-                      <td className="border p-2">{idx + 1}</td>
-                      <td className="border p-2 [overflow-wrap:anywhere]">{img.alt || '—'}</td>
-                      <td className="border p-2"><code className="text-xs break-all">{img.url}</code></td>
-                    </tr>
-                  )) : (
-                    <tr>
-                      <td colSpan={3} className="border p-2 text-center text-muted-foreground">No images found</td>
-                    </tr>
-                  )}
-                </tbody>
-              </table>
-            </div>
-          )}</LongList>
-        </div>
-      );
-    } catch (err) {
-      return <div className="text-danger text-sm">Error rendering images: {String(err)}</div>;
-    }
-  };
-
-  const renderers: Record<BlockType, (result: ScrapeResult) => React.ReactNode> = {
-    html_content: r => renderHtmlContent(r.html_content),
-    urls: r => renderUrls(r.urls),
-    mail: r => renderMails(r.mail),
-    crypto_addresses: r => renderCrypto(r.crypto_addresses),
-    images_data: r => renderImages(r.images_data),
-  };
-
-  const submit = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (job.busy) return;
-    if (!url.trim()) {
-      setFormError("Enter an address");
-      return;
-    }
-    setFormError(null);
-    job.start(url, forceRefresh);
-  };
-
-  /* ---------------- UI ---------------- */
+/** Save a page, and find it again */
+export default function Pages({ isAdmin }: { isAdmin: boolean }) {
+  const job = useScrapeJob()
+  const [total, setTotal] = useState<number | null>(null)
   return (
-    <div className="max-w-5xl mx-auto space-y-6 sm:p-8">
-      <h1 className="text-2xl font-semibold">Web Intelligence Scraper</h1>
+    <div className="space-y-6">
+      <h1 className="text-2xl font-semibold">Saved pages</h1>
+      {total !== null && <FirstSteps isAdmin={isAdmin} hasPages={total > 0} />}
+      <SavePage job={job} />
+      <List newest={job.result?.session_id ?? null} onTotal={setTotal} />
+    </div>
+  )
+}
 
-      <form onSubmit={submit} className="rounded-lg border bg-card p-4 space-y-3">
-        <div className="flex flex-col gap-3 md:flex-row">
-          <input
-            value={url}
-            onChange={e => setUrl(e.target.value)}
-            placeholder="Enter target URL"
-            aria-label="Target URL"
-            className="min-w-0 flex-1 rounded-md border border-input px-3 py-2 bg-background"
-          />
+/** ?url=ADDRESS fills in the address, &again=1 ticks the box. Nothing starts before the button is pressed */
+function SavePage({ job }: { job: ReturnType<typeof useScrapeJob> }) {
+  const [url, setUrl] = useState(() => new URLSearchParams(window.location.search).get('url') ?? '')
+  const [again, setAgain] = useState(() => new URLSearchParams(window.location.search).get('again') === '1')
+  const [missing, setMissing] = useState(false)
+  const form = useRef<HTMLFormElement>(null)
+  const button = useRef<HTMLButtonElement>(null)
+  const focusField = () => setTimeout(() => form.current?.querySelector<HTMLInputElement>('[name=url]')?.focus(), 0) // after the heading got it
+  useNewQuery('url', wanted => {
+    setUrl(wanted)
+    setAgain(new URLSearchParams(window.location.search).get('again') === '1')
+    focusField()
+  })
+  useEffect(() => {
+    if (!new URLSearchParams(window.location.search).get('url')) return
+    const timer = focusField()
+    return () => clearTimeout(timer)
+  }, [])
 
-          <button
-            ref={startButton}
-            type="submit"
-            aria-disabled={job.busy}
-            className="rounded-md bg-primary text-primary-foreground px-4 py-2 hover:opacity-90 aria-disabled:opacity-50 aria-disabled:cursor-not-allowed"
-          >
-            {job.busy ? "Processing…" : "Start"}
-          </button>
-          {job.canCancel && (
-            <Button type="button" variant="outline" className="h-auto min-h-9" onClick={async () => { if (await job.cancel()) startButton.current?.focus(); }}>Cancel</Button>
-          )}
-        </div>
-
-        <label className="flex items-center gap-2 text-sm text-muted-foreground">
-          <input
-            type="checkbox"
-            checked={forceRefresh}
-            onChange={e => setForceRefresh(e.target.checked)}
-          />
-          Scrape again even if a recent result exists
+  const submit = (e: FormEvent) => {
+    e.preventDefault()
+    if (job.busy) return
+    setMissing(!url.trim())
+    if (url.trim()) job.start(url, again)
+  }
+  return (
+    <section aria-label="Save a page" className="space-y-3">
+      <form ref={form} onSubmit={submit} noValidate className="space-y-3 rounded-lg border bg-card p-4">
+        <TextField label="Address of the page" name="url" autoComplete="off" autoCapitalize="none" spellCheck={false} maxLength={2048} value={url} onChange={setUrl}
+          hint="For example http://….onion/ or https://example.org. It is opened through Tor." error={missing ? 'Enter an address' : undefined} />
+        <label className="flex items-center gap-2 text-sm">
+          <input type="checkbox" checked={again} onChange={e => setAgain(e.target.checked)} />
+          Fetch it again, even if a recent copy exists
         </label>
+        <div className="flex flex-wrap gap-2">
+          <Button ref={button} type="submit" aria-disabled={job.busy}>{job.busy ? 'Saving…' : 'Save page'}</Button>
+          {job.canCancel && <Button type="button" variant="outline" onClick={async () => { if (await job.cancel()) button.current?.focus() }}>Cancel</Button>}
+        </div>
         <LimitUsage names={SCRAPE_LIMITS} version={`${job.starting} ${job.busy}`} />
-        <p className="text-xs text-muted-foreground">
-          Saved pages are shared: other users of this installation can open them. Your chats and cases are not.
-        </p>
+        <p className="text-xs text-muted-foreground">Saved pages are shared: other users of this installation can open them. Your chats and cases are not.</p>
       </form>
 
-      {error && (
-        <div role="alert" className="p-4 rounded-md bg-red-50 border border-red-200 text-sm text-red-700">
-          {error}
-        </div>
-      )}
-
+      {job.error && <p role="alert" className="rounded-md border border-red-200 bg-red-50 p-4 text-sm text-red-700">{job.error}</p>}
       {/* Always there, or a screen reader would not say the end. The box below shows it to the others */}
-      <div role="status" className={job.busy ? "flex items-center gap-3 text-sm text-muted-foreground" : job.cancelled ? "text-sm" : "sr-only"}>
+      <div role="status" className={job.busy ? 'flex items-center gap-3 text-sm text-muted-foreground' : job.cancelled ? 'text-sm' : 'sr-only'}>
         {job.busy && (
           <>
-            <div className="motion-safe:animate-spin w-4 h-4 border-2 border-current border-t-transparent rounded-full" />
-            {job.offline
-              ? "The app is not running, or this browser cannot reach it. Your scrape is not lost. Asking again…"
-              : job.message || "Waiting for the server…"}
+            <div className="h-4 w-4 rounded-full border-2 border-current border-t-transparent motion-safe:animate-spin" />
+            {job.offline ? 'The app is not running, or this browser cannot reach it. Your page is not lost. Asking again…' : job.message || 'Waiting for the server…'}
           </>
         )}
-        {!job.busy && job.cancelled && "Cancelled. Nothing was saved."}
+        {!job.busy && job.cancelled && 'Cancelled. Nothing was saved.'}
         {!job.busy && job.result && `Finished. Saved as page ${job.result.session_id}.`}
       </div>
 
       {job.result && (
-        <div className="space-y-3">
-          <div className="space-y-3 rounded-lg border bg-card p-4 text-sm shadow-sm">
-            <h2 className="text-lg font-semibold">Saved as page {job.result.session_id}</h2>
-            <p className="break-all">{job.result.final_url}</p>
-            <p className="text-muted-foreground">
-              {job.reused
-                ? `This is an earlier copy from ${time(job.result.fetched_at)}. The site was not opened now. To fetch it again, tick the box above and press Start.`
-                : `Fetched ${time(job.result.fetched_at)}`}
-            </p>
-            <div className="flex flex-wrap items-center gap-3">
-              <Button size="sm" asChild>
-                <AppLink href={`/scrap-detail/${job.result.session_id}/${encodeURIComponent(job.result.final_url)}`}>Open the saved page</AppLink>
-              </Button>
-              <SaveToCase key={job.result.session_id} item={{ session_id: job.result.session_id }} />
-            </div>
+        <div className="space-y-3 rounded-lg border bg-card p-4 text-sm">
+          <h2 className="text-lg font-semibold">Saved as page {job.result.session_id}</h2>
+          <p className="break-all">{job.result.final_url}</p>
+          <p className="text-muted-foreground">
+            {job.reused
+              ? `This is an earlier copy from ${timeText(job.result.fetched_at)}. The site was not opened now. To fetch it again, tick the box above and press Save page.`
+              : `Fetched ${timeText(job.result.fetched_at)}`}
+          </p>
+          <div className="flex flex-wrap items-center gap-3">
+            <Button size="sm" asChild>
+              <AppLink href={`/pages/${job.result.session_id}/${encodeURIComponent(job.result.final_url)}`}>Open page {job.result.session_id}</AppLink>
+            </Button>
+            <SaveToCase key={job.result.session_id} item={{ session_id: job.result.session_id }} />
           </div>
-          {BLOCKS.map(({ type, title, badge }) => (
-            <div key={type} className="rounded-lg border bg-card p-4 shadow-sm">
-              <span className={`px-3 py-1 rounded-full text-xs font-semibold ${badge}`}>{title}</span>
-              <div className="mt-3">{renderers[type](job.result!)}</div>
-            </div>
-          ))}
         </div>
       )}
-    </div>
-  );
+    </section>
+  )
+}
+
+const PART = 50
+
+/** newest: a page that was just saved, so the list is old now */
+function List({ newest, onTotal }: { newest: number | null; onTotal: (total: number) => void }) {
+  const [earlier, setEarlier] = useState(false)
+  const query = `/api/scrap/my-scraps?limit=${PART}${earlier ? '' : '&latest=1'}`
+  const [data, setData] = useState<{ rows: ScrapSession[]; next: number | null; total: number; query: string } | null>(null)
+  const [failure, setFailure] = useState<{ error: unknown; more: boolean } | null>(null)
+  const request = useRef(0)
+  const { data: about } = useLoad(getAbout)
+
+  const load = useCallback(async () => {
+    const mine = ++request.current
+    try {
+      const { data: rows, next_before, total } = await api.get(query)
+      if (mine !== request.current) return // a later request knows more
+      setData({ rows, next: next_before, total, query })
+      setFailure(null)
+      onTotal(total)
+    } catch (error) {
+      if (mine === request.current) setFailure({ error, more: false })
+    }
+  }, [query, onTotal])
+  useEffect(() => {
+    const timer = setTimeout(load, 0)
+    return () => clearTimeout(timer)
+  }, [load, newest])
+
+  const more = async () => {
+    if (!data?.next) return
+    const mine = ++request.current
+    try {
+      const answer = await api.get(`${query}&before=${data.next}`)
+      if (mine !== request.current) return
+      setData({ ...data, rows: [...data.rows, ...answer.data], next: answer.next_before })
+      setFailure(null)
+    } catch (error) {
+      if (mine === request.current) setFailure({ error, more: true })
+    }
+  }
+  const shown = data?.query === query ? data : null
+  return (
+    <section aria-labelledby="saved-pages" className="space-y-3">
+      <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
+        <h2 id="saved-pages" className="text-lg font-semibold">{shown ? (shown.total === 1 ? '1 page' : `${shown.total.toLocaleString()} pages`) : 'Your pages'}</h2>
+        <label className="flex items-center gap-2 text-sm">
+          <input type="checkbox" checked={earlier} onChange={e => setEarlier(e.target.checked)} />
+          Show earlier versions
+        </label>
+      </div>
+      {about?.keep_pages_days && <p className="text-sm text-muted-foreground">Pages older than {about.keep_pages_days} days are deleted, except pages in a case.</p>}
+      {!shown && !failure && <p className="text-sm text-muted-foreground">Loading your saved pages…</p>}
+      {failure && !failure.more && <LoadFailed what="your saved pages" error={failure.error} onRetry={load} />}
+      {shown?.total === 0 && <p className="text-sm italic text-muted-foreground">No saved pages yet. Enter an address above to save the first one.</p>}
+      {shown && shown.rows.length > 0 && (
+        <>
+          <AddressWarning />
+          <ul className="divide-y rounded-lg border bg-card">
+            {shown.rows.map(row => <Row key={row.id} row={row} />)}
+          </ul>
+        </>
+      )}
+      {failure?.more && <LoadFailed what="more pages" error={failure.error} onRetry={more} />}
+      {shown?.next && !failure?.more && <Button variant="secondary" onClick={more}>Show {Math.min(PART, shown.total - shown.rows.length)} more</Button>}
+    </section>
+  )
+}
+
+const count = (n: number | undefined, one: string, many: string) => (n ? `${n.toLocaleString()} ${n === 1 ? one : many}` : null)
+
+function Row({ row }: { row: ScrapSession }) {
+  const { title, final_url: url, total_crypto_addresses, total_regular_emails } = row.content_summary
+  const facts = [
+    `Saved ${timeText(row.created_at)}`,
+    row.earlier ? `${row.earlier.toLocaleString()} earlier` : null,
+    count(total_crypto_addresses, 'wallet', 'wallets'),
+    count(total_regular_emails, 'e-mail address', 'e-mail addresses'),
+  ]
+  const name = cleanTitle(title) || 'Page without a title'
+  return (
+    <li className="flex flex-wrap items-center gap-x-4 gap-y-2 p-4">
+      <div className="min-w-0 basis-full text-sm sm:flex-1 sm:basis-0">
+        {url
+          ? <AppLink className="line-clamp-2 font-medium [overflow-wrap:anywhere] hover:underline" href={`/pages/${row.id}/${encodeURIComponent(url)}`}>{name}</AppLink>
+          : <span className="line-clamp-2 font-medium [overflow-wrap:anywhere]">{name}</span>}
+        <p className="break-all text-muted-foreground">{hostOf(url)}</p>
+        <p className="text-xs text-muted-foreground">{facts.filter(Boolean).join(' · ')}</p>
+      </div>
+      <SaveToCase item={{ session_id: row.id }} />
+      {url && <CopyButton value={url} label="Copy address" />}
+    </li>
+  )
 }

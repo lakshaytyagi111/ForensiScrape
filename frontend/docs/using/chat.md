@@ -1,4 +1,4 @@
-# The investigation chat
+# The chat
 
 Ask questions about the pages you saved, in normal language. An administrator must have [started the agents](../admin/agents.md) first. If the chat is
 switched off, the page says so above the message box.
@@ -26,7 +26,7 @@ Use a page number or a site name when you can: the answer gets faster and more e
 
 - **Save to case**: keep it in a [case](cases.md)
 - **Watch**: get an alert when this value appears again
-- **Scrape**: makes a card for this address, see below. If scraping from the chat is switched off, it opens the scrape page instead
+- **Scrape**: makes a card for this address, see below. If scraping from the chat is switched off, it opens **Saved pages** with the address filled in
 
 ## Scrape or crawl from the chat
 

@@ -28,7 +28,9 @@ npm test                         # unit tests
 - `src/services/alerts.ts`: the one loop that asks for alerts. Call `refreshAlerts()` after something changed them.
 - `src/services/limits.ts`: limits per user. Show a refused scrape or question with `refusal(error)`.
 - `src/services/setupToken.ts`: the token of a setup link. Never store, log or send it in an address.
-- `src/pages/Admin.tsx`: users, settings, crawl requests, hidden pages, cases and log, one component each.
+- `src/pages/Admin.tsx`: the area for administrators, one component for each page of the menu.
+- `src/pages/Page.tsx`, `src/components/PageContent.tsx`: one saved page. Its text and source are shown as plain text, never as HTML.
+- `src/services/time.ts`: `timeText()` shows every time that somebody may compare, in local time and UTC.
 - `src/services/removedPages.ts`: hidden pages and their deletion. A person types the number of pages; never fill it in or send it again
   by itself. Never show an administrator the title, address or content of a hidden page.
 - `src/services/chatRequests.ts`, `src/components/ChatRequestCard.tsx`: scrapes and crawls asked for in the chat. Only the button of the card
@@ -39,7 +41,8 @@ npm test                         # unit tests
   `<ErrorPage error={failure} />`. `public/error.html` is for errors of nginx itself.
 - `docs/`, `legal/`: the texts of `/docs`, `/policy` and `/privacy`. List a new docs page in `src/pages/Docs.tsx`.
   Update `legal/privacy.md` when the system stores or sends something new. Who runs it comes from `GET /about`.
-- `src/pages`: one file per page. Routing is in `App.tsx`, by path.
+- `src/pages`: one file per page. Routing is in `App.tsx`, by path. `src/services/routes.ts` has the titles, the guide for each page, and where older
+  addresses are now: add a line to `movedTo()` when a page gets another address. Open a page with `go()` or `AppLink`.
 
 Everything scraped is untrusted. Render it as text only, and never make it a link: offer Copy address.
 

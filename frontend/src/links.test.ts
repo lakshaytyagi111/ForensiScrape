@@ -8,6 +8,8 @@ const FILES = import.meta.glob(['./**/*.{ts,tsx}', '!./**/*.test.ts'], { query: 
 /** Links whose target comes from a caller or from our own docs. Their callers are checked too */
 const PASSED_ON: Record<string, string[]> = {
   './components/AppLink.tsx': ['href'],
+  './components/Sidebar.tsx': ['to'], // its own list of pages
+  './components/Header.tsx': ['guideOf(path)'],
   './components/Markdown.tsx': ['resolve(href)', 'href'], // our own texts only, see USES_MARKDOWN
   './pages/Docs.tsx': ['addressOf(p)', 'addressOf(ORDER[at - 1])', 'addressOf(ORDER[at + 1])'],
 }

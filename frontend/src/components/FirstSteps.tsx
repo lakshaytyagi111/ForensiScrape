@@ -30,14 +30,14 @@ function ForAdmin({ hasPages }: { hasPages: boolean }) {
           Load the abuse list. {list.loaded ? <Done /> : (
             <>
               {list.required ? 'Until then, onion sites are not opened.' : 'Until then, known abuse sites are not blocked.'}{' '}
-              <AppLink className="underline" href="/crawler">Open the crawler page</AppLink>
+              <AppLink className="underline" href="/admin/crawler">Open the crawler page</AppLink>
             </>
           )}
         </li>
         <li><SavePage done={hasPages} /></li>
         <li>
           Optional: add other people (<AppLink className="underline" href="/admin/users">Users</AppLink>), switch on the
-          chat (<AppLink className="underline" href="/agents">Agents</AppLink>)
+          chat (<AppLink className="underline" href="/admin/agents">Agents</AppLink>)
         </li>
       </ol>
     </Steps>
@@ -54,5 +54,5 @@ const Steps = ({ children }: { children: ReactNode }) => (
 )
 const Done = () => <strong>Done</strong>
 const SavePage = ({ done }: { done: boolean }) => (
-  <>Save your first page. {done ? <Done /> : <AppLink className="underline" href="/scrap">Save a page</AppLink>}</>
+  <>Save your first page. {done ? <Done /> : 'Enter its address below.'}</>
 )

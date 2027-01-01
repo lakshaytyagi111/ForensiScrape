@@ -4,6 +4,7 @@ import {
 } from 'lucide-react'
 import { ApiError } from '../services/api'
 import { loginPath } from '../services/loginReturn'
+import { go } from '../services/navigate'
 import { Button } from '../components/ui/button'
 
 type Action = 'home' | 'login' | 'retry' | 'back'
@@ -90,15 +91,11 @@ const PAGES: Record<number, Content> = {
   },
 }
 
-const go = (path: string) => {
-  window.history.pushState({}, '', path)
-  window.dispatchEvent(new PopStateEvent('popstate'))
-}
 const ACTIONS: Record<Action, { label: string; run: () => void }> = {
-  home: { label: 'Go to the dashboard', run: () => go('/dashboard') },
+  home: { label: 'Go to the saved pages', run: () => go('/pages') },
   login: { label: 'Log in', run: () => window.location.assign(loginPath()) },
   retry: { label: 'Try again', run: () => window.location.reload() },
-  back: { label: 'Go back', run: () => (window.history.length > 1 ? window.history.back() : go('/dashboard')) },
+  back: { label: 'Go back', run: () => (window.history.length > 1 ? window.history.back() : go('/pages')) },
 }
 
 type Props = {

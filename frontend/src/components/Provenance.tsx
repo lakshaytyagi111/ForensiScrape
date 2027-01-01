@@ -1,3 +1,7 @@
+import { useState } from 'react'
+import { saveFile } from '../services/api'
+import { timeText } from '../services/time'
+import { Button } from './ui/button'
 import { Card, CardContent } from './ui/card'
 
 export type Capture = {
@@ -14,16 +18,16 @@ export type Capture = {
 }
 
 /** What was received, and when: lets somebody else verify the evidence */
-export default function Provenance({ capture }: { capture: Capture | null }) {
+export default function Provenance({ capture, file }: { capture: Capture | null; file: { id: number; url: string } | null }) {
   return (
     <Card>
       <CardContent className="p-5 space-y-2 text-sm">
-        <h2 className="text-lg font-semibold">Provenance</h2>
+        <h2 className="text-lg font-semibold">Proof</h2>
         {!capture ? (
-          <p className="italic text-muted-foreground">Not recorded for this older scrape.</p>
+          <p className="italic text-muted-foreground">Time and hash were not recorded for this older page.</p>
         ) : (
           <>
-            <p><strong>Fetched (UTC):</strong> {capture.fetched_at.replace('T', ' ').replace('Z', '')}</p>
+            <p><strong>Fetched:</strong> {timeText(capture.fetched_at)}</p>
             <p className="break-all"><strong>SHA-256 of the page as received:</strong> <code>{capture.body_sha256}</code></p>
             <p><strong>Size:</strong> {capture.body_bytes.toLocaleString()} bytes ({capture.charset})</p>
             {!capture.is_exact && (
@@ -45,7 +49,36 @@ export default function Provenance({ capture }: { capture: Capture | null }) {
             </details>
           </>
         )}
+        {file && <Download {...file} capture={capture} />}
       </CardContent>
     </Card>
+  )
+}
+
+function Download({ id, url, capture }: { id: number; url: string; capture: Capture | null }) {
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const save = async () => {
+    if (busy) return
+    setBusy(true)
+    setError(null)
+    try {
+      await saveFile(`/api/scrap/file/${id}/${encodeURIComponent(url)}`, `page-${id}.html.txt`)
+    } catch (e) {
+      setError((e as Error).message)
+    }
+    setBusy(false)
+  }
+  return (
+    <div className="space-y-2 border-t pt-3">
+      <Button size="sm" variant="secondary" aria-disabled={busy} onClick={save}>{busy ? 'Loading the file…' : 'Download as a text file'}</Button>
+      {error && <p role="alert" className="text-danger">The file could not be loaded: {error}</p>}
+      <p className="text-muted-foreground">
+        {capture?.is_exact && 'The file has exactly the bytes that were received. Its SHA-256 is the one above. '}
+        {capture && !capture.is_exact && capture.saved_sha256 && 'The file is the saved copy. Its SHA-256 is the second one above. '}
+        {(!capture || (!capture.is_exact && !capture.saved_sha256)) && 'The file is the saved copy. No hash was recorded for it. '}
+        Read it in a text editor. In a browser it could load pictures from the internet without Tor.
+      </p>
+    </div>
   )
 }

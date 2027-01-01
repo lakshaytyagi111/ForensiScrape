@@ -123,7 +123,7 @@ export default function Crawler() {
   // Once the page is filled, a short outage only shows a message on it. A lost role or session ends it
   const status = failure instanceof ApiError ? failure.status : null
   if (failure && (!overview || status === 401 || status === 403)) return <ErrorPage error={failure} retrying={status !== 401 && status !== 403} />
-  if (!overview) return <p className="text-sm text-muted-foreground">Loading…</p>
+  if (!overview) return <><h1 className="text-2xl font-semibold">Crawler</h1><p className="mt-3 text-sm text-muted-foreground">Loading…</p></>
 
   const { settings } = overview
   const state = STATES[overview.state]

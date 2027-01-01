@@ -44,7 +44,7 @@ export default function Register(){
         <p>An administrator of this installation has to add you. You then get a link to choose your password.</p>
         {about.operator_name && <p>It is run by {about.operator_name}.</p>}
         {about.operator_contact && <p>Contact: {about.operator_contact}</p>}
-        <p><AppLink href="/login" className="text-link hover:underline">Go to login</AppLink></p>
+        <p><AppLink href="/login" className="text-link hover:underline">Log in</AppLink></p>
       </div>
     )
   }
@@ -88,7 +88,7 @@ export default function Register(){
           </form>
           <div className="mt-4 text-center text-sm text-muted-foreground">
             Already have an account?{' '}
-            <AppLink href={`/login${window.location.search}`} className="text-link hover:underline">Sign in</AppLink>
+            <AppLink href={`/login${window.location.search}`} className="text-link hover:underline">Log in</AppLink>
           </div>
         </CardContent>
       </Card>

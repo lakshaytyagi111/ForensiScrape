@@ -47,13 +47,13 @@ On Windows the log files are in `backend\.local\logs`. The file that ends in `.e
 | Ollama does not answer | Start Ollama |
 | The model list is empty | Run `ollama pull gemma4:e4b` |
 | The computer may be short of memory | Close other programs and ask again |
-| It does not find something you saw | Name the page number. Check under **My Scraps** that *you* saved this page |
+| It does not find something you saw | Name the page number. Check under **Saved pages** that it is in your list |
 
 ## Scrape and crawl requests in the chat
 
 | Message | What it means |
 |---|---|
-| Scraping from the chat is switched off here | Use the page **Start Scrap**. An administrator can [change it](../admin/settings.md) |
+| Scraping from the chat is switched off here | Use the page **Saved pages**. An administrator can [change it](../admin/settings.md) |
 | An administrator has paused or blocked this site | The crawler may not visit it. Ask them if you need it |
 | This request has expired | Nothing was opened. Press **Ask again** |
 | At most … pages are allowed now | An administrator lowered the number after your request. Press **Make a new request** |
@@ -64,9 +64,9 @@ On Windows the log files are in `backend\.local\logs`. The file that ends in `.e
 | Problem | What to do |
 |---|---|
 | Too many failed logins | Wait 15 minutes |
-| No **Sign Up** or **Register** | Registration is closed. An administrator [adds you](../admin/users.md) |
+| No **Create account** on the login page | Registration is closed. An administrator [adds you](../admin/users.md) |
 | The setup link is not valid | It works once, for 72 hours, and a newer link replaces it. Ask for a new one |
 | The setup page asks for the link again | After a reload the link must be opened again |
 | You were logged out suddenly | Your password was changed, or an administrator ended your sessions or changed your account. Log in again, or ask them |
-| No **Crawler**, **Agents** or **Administration** in the menu | They are for administrators. Another administrator can give you the role |
+| No part **Administration** in the menu | It is for administrators. Another administrator can give you the role |
 | Forgotten password | An administrator makes a new setup link. If none can log in, see [Users](../admin/users.md) |

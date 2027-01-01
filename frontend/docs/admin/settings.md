@@ -2,7 +2,7 @@
 
 ## In the app
 
-An administrator finds these under **Administration**, **Settings**. They work at once.
+An administrator finds these under **Settings** in the menu. They work at once.
 
 | Name | Meaning |
 |---|---|
@@ -34,7 +34,7 @@ Both fields are empty at first, also after an update: then nothing is deleted by
 | Field | What is deleted | What stays |
 |---|---|---|
 | Keep the request log, 7 to 3650 days | Older entries about who opened what kind of page, with the IP address. Starts at once | The admin log |
-| Keep saved pages, 30 to 36500 days | Older pages of all users, with everything found in them. Starts 24 hours after the last change | Pages in a [case](../using/cases.md), and [hidden pages](hidden-pages.md) |
+| Keep saved pages, 30 to 36500 days | Older pages of all users, with everything found in them. Starts 7 days after the last change | Pages in a [case](../using/cases.md), and [hidden pages](hidden-pages.md) |
 
 If you enter a number or lower it, the app first says how much that deletes now, and saves nothing until you confirm. Until the
 deletion starts, all users see a message and can put the pages they need into a case. A higher number, or an empty field, needs no confirmation.

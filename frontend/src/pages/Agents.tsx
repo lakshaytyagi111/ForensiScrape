@@ -5,7 +5,9 @@ import api, { ApiError } from '../services/api'
 import { Card, CardContent } from '../components/ui/card'
 import { Button } from '../components/ui/button'
 import { NAMES } from '../services/agents'
+import AppLink from '../components/AppLink'
 import LoadFailed from '../components/LoadFailed'
+import Proposals from '../components/Proposals'
 import ErrorPage from './ErrorPage'
 
 type Settings = {
@@ -53,7 +55,7 @@ export default function Agents() {
   if (failure && (!overview || status === 401 || status === 403)) {
     return <ErrorPage error={failure} retrying={status !== 401 && status !== 403} />
   }
-  if (!overview) return <p className="text-sm text-muted-foreground">Loading…</p>
+  if (!overview) return <><h1 className="text-2xl font-semibold">Agents</h1><p className="mt-3 text-sm text-muted-foreground">Loading…</p></>
 
   const { settings, models, problem } = overview
   const save = (changes: Partial<Settings>) => act(() => api.put('/api/admin/agents', changes))
@@ -63,11 +65,18 @@ export default function Agents() {
         <h1 className="text-2xl font-semibold">Agents</h1>
         <p className="text-sm text-muted-foreground mt-1">
           They read saved pages with a model on your own computer and make proposals. Nothing changes until you approve one.
-          Talk to them and decide about their proposals in the <a className="underline" href="/investigator">chat</a>. Start and Stop apply there too.
+          Talk to them in the <AppLink className="underline" href="/chat">chat</AppLink>. Start and Stop apply there too.
         </p>
       </div>
       {error && <p role="alert" className="text-sm text-danger">{error}</p>}
       {failure !== null && <LoadFailed what="the current state" error={failure} onRetry={reload} />}
+
+      <Card>
+        <CardContent className="space-y-3 p-5">
+          <h2 className="text-lg font-semibold">Proposals</h2>
+          <Proposals />
+        </CardContent>
+      </Card>
 
       <Card>
         <CardContent className="p-5 space-y-4 text-sm">

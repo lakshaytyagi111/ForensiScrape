@@ -1,13 +1,13 @@
 import { CircleHelp, Sun, Moon } from 'lucide-react'
 import type { useAlerts } from '../hooks/useAlerts'
-import { titleOf } from '../services/routes'
+import { guideOf, titleOf } from '../services/routes'
 import type { UserInfo } from '../services/types'
 import { AlertBell } from './Alerts'
 import AppLink from './AppLink'
 import MenuDialog from './MenuDialog'
 
 type HeaderProps = {
-  route: string
+  path: string
   user: UserInfo | null
   alerts: ReturnType<typeof useAlerts>
   onLoggedOut: () => void
@@ -16,7 +16,7 @@ type HeaderProps = {
 }
 
 export default function Header({
-  route,
+  path,
   user,
   alerts,
   onLoggedOut,
@@ -29,10 +29,10 @@ export default function Header({
 
         {/* Left - Page context */}
         <div className="flex items-center gap-3">
-          <MenuDialog user={user} onLoggedOut={onLoggedOut} />
+          <MenuDialog path={path} user={user} newResults={alerts.alerts?.watches ?? 0} onLoggedOut={onLoggedOut} />
 
           <span className="text-sm font-medium text-neutral-800 dark:text-neutral-100">
-            {titleOf(route)}
+            {titleOf(path)}
           </span>
         </div>
 
@@ -54,9 +54,9 @@ export default function Header({
           )}
 
           <AppLink
-            href="/docs"
+            href={guideOf(path)}
             className="p-2 hover:bg-neutral-100 dark:hover:bg-neutral-800 rounded-md transition-colors"
-            aria-label="Docs"
+            aria-label="Help for this page"
           >
             <CircleHelp className="w-4 h-4 text-neutral-600 dark:text-neutral-400" />
           </AppLink>

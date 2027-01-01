@@ -3,6 +3,7 @@ import { NAMES, isActive } from '../services/agents'
 import api from '../services/api'
 import { refusal } from '../services/limits'
 import { Button } from './ui/button'
+import AppLink from './AppLink'
 import SaveToCase from './SaveToCase'
 import { Decide, Details, Proposal, type Output } from './Proposals'
 
@@ -101,9 +102,9 @@ export function Answer({ output }: { output: Reply }) {
 
 export function PageLink({ id, url, title }: { id: string | number; url: string; title: string | null }) {
   return (
-    <a className="break-all text-xs underline" href={`/scrap-detail/${id}/${encodeURIComponent(url)}`}>
+    <AppLink className="break-all text-xs underline" href={`/pages/${id}/${encodeURIComponent(url)}`}>
       Page {id}: {title || url}
-    </a>
+    </AppLink>
   )
 }
 
@@ -168,9 +169,9 @@ function Actions({ id, actions, onScrape }: { id: number; actions: Action[]; onS
             Scrape {short(a.value.replace('http://', ''))}…
           </Button>
         ) : (
-          <a key={a.value} title={a.value} href={`/scrap?url=${encodeURIComponent(a.value)}`} className="inline-flex h-8 items-center rounded-md bg-secondary px-3 text-xs text-secondary-foreground">
+          <AppLink key={a.value} title={a.value} href={`/pages?url=${encodeURIComponent(a.value)}`} className="inline-flex h-8 items-center rounded-md bg-secondary px-3 text-xs text-secondary-foreground">
             Scrape {short(a.value.replace('http://', ''))}…
-          </a>
+          </AppLink>
         ))}
       </div>
       {message && <p role="status" className="break-words text-xs text-muted-foreground">{message}</p>}

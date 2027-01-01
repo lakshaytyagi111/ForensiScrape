@@ -1,10 +1,10 @@
 # Users
 
-For administrators, under **Administration**. Every change here is written to the **Log** with your name.
+For administrators, under **Users** in the menu. Every change here is written to the **Log** with your name.
 
 ## Add a user
 
-1. Open **Administration**, **Users**, and enter a name and a role.
+1. Open **Users** and enter a name and a role.
 2. The first time, the app asks who runs this installation and how to reach them. Your users must be able to see this. **Anyone who can
    open the login page can read it.**
 3. Copy the setup link. It is **shown only once**. Send it only to this person, in a way you trust: whoever opens it first can choose the password.
@@ -30,7 +30,7 @@ and make the link there.
 
 The list shows who has not chosen a password yet, and whether their link has expired.
 
-Of your own account you can change only the limits in this list, so that one administrator always remains. Your name and password are in your **Profile**.
+Of your own account you can change only the limits in this list, so that one administrator always remains. Your name and password are in **Your account**, which opens with your name in the menu.
 
 `LEA` is a role of older versions. Such accounts keep it, but it cannot be given any more.
 
@@ -67,7 +67,7 @@ Of your own account you can change only the limits in this list, so that one adm
 
 ## Let people register themselves
 
-Under **Administration**, **Settings**, you can open registration. Then **everyone who can open the site** can create an account and
+Under **Settings** you can open registration. Then **everyone who can open the site** can create an account and
 use it. Do this only where strangers cannot reach the site.
 
 ## No administrator can log in

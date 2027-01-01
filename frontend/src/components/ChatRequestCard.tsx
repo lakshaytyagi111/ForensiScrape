@@ -153,7 +153,7 @@ export default function ChatRequestCard({ request, isNew, onChange, onReload, on
         {state === 'saved' && job?.session_id && job.final_url && (
           <>
             <Button size="sm" className={WIDE} asChild>
-              <AppLink href={`/scrap-detail/${job.session_id}/${encodeURIComponent(job.final_url)}`}>Open the saved page</AppLink>
+              <AppLink href={`/pages/${job.session_id}/${encodeURIComponent(job.final_url)}`}>Open the saved page</AppLink>
             </Button>
             <SaveToCase item={{ session_id: job.session_id }} />
           </>
@@ -162,7 +162,7 @@ export default function ChatRequestCard({ request, isNew, onChange, onReload, on
       {state === 'draft' && <p className="text-xs text-muted-foreground">Nothing has been opened yet. Confirm before {time(request.expires_at)}.</p>}
       {state === 'crawl' && site?.readable && (
         <p className="text-xs text-muted-foreground">
-          {isAdmin ? <>You can pause it on the <AppLink className="underline" href="/crawler">Crawler page</AppLink>.</> : 'Only an administrator can pause the crawl.'}
+          {isAdmin ? <>You can pause it on the <AppLink className="underline" href="/admin/crawler">Crawler page</AppLink>.</> : 'Only an administrator can pause the crawl.'}
         </p>
       )}
     </section>
@@ -200,7 +200,7 @@ function Draft({ request, isAdmin }: { request: ChatRequest; isAdmin: boolean })
 }
 
 const CrawlerStopped = () => (
-  <p>The crawler is stopped. The site waits until you start it on the <AppLink className="underline" href="/crawler">Crawler page</AppLink>.</p>
+  <p>The crawler is stopped. The site waits until you start it on the <AppLink className="underline" href="/admin/crawler">Crawler page</AppLink>.</p>
 )
 
 function Crawl({ request }: { request: ChatRequest }) {
@@ -228,7 +228,7 @@ function Crawl({ request }: { request: ChatRequest }) {
               <ul className="mt-2 space-y-1">
                 {site.pages.map(page => (
                   <li key={page.id}>
-                    <AppLink className="break-all text-xs underline" href={`/scrap-detail/${page.id}/${encodeURIComponent(page.final_url)}`}>
+                    <AppLink className="break-all text-xs underline" href={`/pages/${page.id}/${encodeURIComponent(page.final_url)}`}>
                       Page {page.id}: {cleanTitle(page.title) || page.final_url}
                     </AppLink>
                   </li>

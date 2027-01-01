@@ -44,9 +44,9 @@ export default function Login({ onLogin }: { onLogin: () => void }){
         <CardHeader className="space-y-1">
           <div className="flex items-center gap-2">
             <LogIn className="w-5 h-5" />
-            <h1 className="text-2xl font-semibold leading-none tracking-tight">Sign in</h1>
+            <h1 className="text-2xl font-semibold leading-none tracking-tight">Log in</h1>
           </div>
-          <CardDescription>Enter your credentials to access your account</CardDescription>
+          <CardDescription>Saved web pages, mainly onion sites, for authorised research.</CardDescription>
         </CardHeader>
         <CardContent>
           {from.notice && !msg && <p role="status" className="mb-4 text-sm">{NOTICES[from.notice]}</p>}
@@ -61,7 +61,7 @@ export default function Login({ onLogin }: { onLogin: () => void }){
               <Input id="password" required autoComplete="current-password" value={password} onChange={e=>setPassword(e.target.value)} placeholder="Enter password" type="password" />
             </div>
             <Button className="w-full" type="submit" disabled={loading}>
-              {loading ? 'Signing in...' : 'Sign in'}
+              {loading ? 'Logging in…' : 'Log in'}
             </Button>
           </form>
           <div className="mt-4 text-center text-sm text-muted-foreground">
@@ -69,10 +69,15 @@ export default function Login({ onLogin }: { onLogin: () => void }){
               <>
                 Don't have an account?{' '}
                 {/* Keeps the page to return to */}
-                <AppLink href={`/register${window.location.search}`} className="text-link hover:underline">Register</AppLink>
+                <AppLink href={`/register${window.location.search}`} className="text-link hover:underline">Create account</AppLink>
               </>
             )}
             {about && !about.registration_open && 'No account, or password forgotten? Ask an administrator of this installation.'}
+            {about && (about.operator_name || about.operator_contact) && (
+              <p className="mt-3">
+                {about.operator_name && `Run by ${about.operator_name}. `}{about.operator_contact && `Contact: ${about.operator_contact}`}
+              </p>
+            )}
           </div>
         </CardContent>
       </Card>

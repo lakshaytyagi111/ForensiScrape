@@ -43,7 +43,7 @@ function Problem({ children }: { children: ReactNode }) {
   return (
     <>
       <p role="alert">{children}</p>
-      <p>Did you choose a password already? <AppLink href="/login" className="text-link hover:underline">Go to login</AppLink></p>
+      <p>Did you choose a password already? <AppLink href="/login" className="text-link hover:underline">Log in</AppLink></p>
     </>
   )
 }
@@ -99,7 +99,7 @@ function Choose({ token, user, onLoggedOut }: Props & { token: string }) {
         {error && <p role="alert" className="text-danger">{error}</p>}
         <div className="flex flex-wrap gap-2">
           <Button onClick={logout}>Log out and continue</Button>
-          {user && <Button variant="secondary" asChild><AppLink href="/dashboard">Stay logged in</AppLink></Button>}
+          {user && <Button variant="secondary" asChild><AppLink href="/pages">Stay logged in</AppLink></Button>}
         </div>
       </>
     )

@@ -1,25 +1,21 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { FormEvent, KeyboardEvent } from 'react'
 import { Plus, Send, Square, Trash2 } from 'lucide-react'
-import { useNewQuery } from '../hooks/useNewQuery'
 import { isActive } from '../services/agents'
-import { refreshAlerts } from '../services/alerts'
+import { go } from '../services/navigate'
+import { numberIn } from '../services/routes'
 import api, { ApiError } from '../services/api'
 import { refusal, type LimitName } from '../services/limits'
 import { inOrder, pollDelay, type ChatRequest, type Offer } from '../services/chatRequests'
-import { mayLeave } from '../services/unsaved'
 import { Button } from '../components/ui/button'
-import Cases from '../components/Cases'
 import AppLink from '../components/AppLink'
 import ChatRequestCard from '../components/ChatRequestCard'
 import ChatTurn, { type Turn } from '../components/ChatTurn'
 import LimitUsage from '../components/LimitUsage'
-import Proposals from '../components/Proposals'
 import RequestForm from '../components/RequestForm'
-import Watches from '../components/Watches'
 import ErrorPage from './ErrorPage'
 
-type Chat = { id: number; title: string; updated_at: number }
+type ChatRow = { id: number; title: string; updated_at: number }
 type Agent = { name: string; does: string; example: string }
 const NO_OFFER: Offer = { scrape: false, crawl: false, needs_approval: true, max_pages: 0, max_depth: 0 }
 const REQUESTS: (Agent & { name: 'scrape' | 'crawl' })[] = [
@@ -27,16 +23,14 @@ const REQUESTS: (Agent & { name: 'scrape' | 'crawl' })[] = [
   { name: 'crawl', does: 'Visit the pages of a site', example: 'example.onion up to 20 pages' },
 ]
 const QUESTIONS: LimitName[] = ['questions_per_day']
-type Tab = 'chats' | 'cases' | 'watches' | 'proposals'
-
-const TABS: [Tab, string][] = [['chats', 'Chat'], ['cases', 'Cases'], ['watches', 'Watches'], ['proposals', 'Proposals']]
 const EXAMPLES = ['What have I saved so far?', 'Which wallets appear on more than one site?', 'Which of my sites are related?']
 
-const chatIn = (value: string | null) => (value && /^\d{1,15}$/.test(value) ? Number(value) : null)
+const chatInAddress = () => numberIn(window.location.pathname, 'chat')
 
-export default function Investigator() {
-  const [chats, setChats] = useState<Chat[] | null>(null)
-  const [open, setOpen] = useState<number | null>(() => chatIn(new URLSearchParams(window.location.search).get('chat')))
+/** /chat is a new chat, /chat/5 is chat 5 */
+export default function Chat() {
+  const [chats, setChats] = useState<ChatRow[] | null>(null)
+  const [open, setOpen] = useState<number | null>(chatInAddress)
   const [turns, setTurns] = useState<Turn[]>([])
   const [requests, setRequests] = useState<ChatRequest[]>([])
   const [offer, setOffer] = useState(NO_OFFER)
@@ -47,8 +41,6 @@ export default function Investigator() {
   const [text, setText] = useState(() => new URLSearchParams(window.location.search).get('ask') ?? '')
   const [agents, setAgents] = useState<Agent[]>([])
   const [enabled, setEnabled] = useState(true) // the server says so if not
-  const [unseen, setUnseen] = useState(0)
-  const [tab, setTab] = useState<Tab>(() => (new URLSearchParams(window.location.search).get('tab') === 'watches' ? 'watches' : 'chats'))
   const box = useRef<HTMLTextAreaElement>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -63,7 +55,6 @@ export default function Investigator() {
       const data = (await api.get('/api/chats')).data
       setChats(data.chats)
       setAgents(data.agents)
-      setUnseen(data.unseen)
       setEnabled(data.enabled)
       setOffer(data.requests)
       setFailure(null)
@@ -71,11 +62,6 @@ export default function Investigator() {
       setFailure(e)
     }
   }, [])
-
-  const watchesSeen = useCallback(() => {
-    loadChats()
-    refreshAlerts()
-  }, [loadChats])
 
   useEffect(() => {
     const timer = setTimeout(loadChats, 0)
@@ -117,12 +103,9 @@ export default function Investigator() {
     }
   }, [open, active, changes])
 
-  // Reloading the page, or coming back to it, opens the same chat
-  const address = useRef(open)
+  // A chat that was just made, or is gone, changes the address but is no new page: the focus stays where it is
   useEffect(() => {
-    if (address.current === open) return
-    address.current = open
-    window.history.replaceState(window.history.state, '', open === null ? '/investigator' : `/investigator?chat=${open}`)
+    if (chatInAddress() !== open) window.history.replaceState(null, '', open === null ? '/chat' : `/chat/${open}`)
   }, [open])
 
   const last = turns[turns.length - 1]
@@ -152,13 +135,6 @@ export default function Investigator() {
     setRequests(old => old.map(request => (request.id === now.id ? now : request)))
     setChanges(n => n + 1)
   }
-  /** Another tab closes the open case, so an unsaved summary would be lost */
-  const goTo = (next: Tab) => {
-    if (next !== tab && !mayLeave()) return false
-    setTab(next)
-    return true
-  }
-  useNewQuery('tab', wanted => { if (wanted === 'watches') goTo(wanted) })
   const openChat = (id: number | null) => {
     setOpen(id)
     setTurns([])
@@ -169,12 +145,17 @@ export default function Investigator() {
     setLost(null)
     setMissing(false)
   }
-  const show = (id: number | null) => {
-    if (!goTo('chats')) return
-    if (id === null || id !== open) openChat(id)
-    else setChanges(n => n + 1) // a link to the chat that is open already: ask again for what is new
-  }
-  useNewQuery('chat', wanted => show(chatIn(wanted)))
+  // Links, Back and Forward
+  useEffect(() => {
+    const follow = () => {
+      if (!/^\/chat(\/|$)/.test(window.location.pathname)) return
+      const id = chatInAddress()
+      if (id === null || id !== open) openChat(id)
+      else setChanges(n => n + 1) // it is open already: ask again for what is new
+    }
+    window.addEventListener('popstate', follow)
+    return () => window.removeEventListener('popstate', follow)
+  }, [open])
 
   const ask = async (question: string) => {
     if (!question.trim() || busy || active) return
@@ -206,7 +187,7 @@ export default function Investigator() {
       return false
     }
   }
-  const remove = async (chat: Chat) => {
+  const remove = async (chat: ChatRow) => {
     if (!window.confirm(`Delete the chat "${chat.title}"? Open requests in it are withdrawn. A scrape or crawl that already runs goes on, and saved pages stay.`)) return
     if (await run(() => api.del(`/api/chats/${chat.id}`))) {
       if (open === chat.id) openChat(null)
@@ -240,19 +221,11 @@ export default function Investigator() {
   return (
     <div className="flex flex-col md:flex-row gap-6 md:h-[calc(100vh-8rem)]">
       <aside className="md:w-56 shrink-0 space-y-2 md:overflow-y-auto max-h-72 md:max-h-none overflow-y-auto">
-        <nav className="grid grid-cols-2 gap-1 md:grid-cols-1">
-          {TABS.filter(([key]) => key !== 'proposals' || agents.length > 1).map(([key, label]) => (
-            <button key={key} aria-current={tab === key} onClick={() => goTo(key)}
-              className={`rounded-md px-3 py-1.5 text-left text-sm ${tab === key ? 'bg-neutral-200 font-medium dark:bg-neutral-800' : ''}`}>
-              {label}{key === 'watches' && unseen > 0 && ` (${unseen} new)`}
-            </button>
-          ))}
-        </nav>
-        <Button className="w-full" variant="secondary" onClick={() => show(null)}><Plus /> New chat</Button>
+        <Button className="w-full" variant="secondary" onClick={() => go('/chat')}><Plus /> New chat</Button>
         <ul className="space-y-1">
           {chats.map(chat => (
             <li key={chat.id} className={`flex items-center rounded-md text-sm ${open === chat.id ? 'bg-neutral-200 dark:bg-neutral-800' : ''}`}>
-              <button className="min-w-0 flex-1 truncate px-3 py-2 text-left" title={chat.title} onClick={() => (open !== chat.id ? show(chat.id) : goTo('chats'))}>
+              <button className="min-w-0 flex-1 truncate px-3 py-2 text-left" title={chat.title} aria-current={open === chat.id ? 'page' : undefined} onClick={() => go(`/chat/${chat.id}`)}>
                 {chat.title}
               </button>
               <button className="p-2 text-muted-foreground hover:text-danger" aria-label={`Delete ${chat.title}`} onClick={() => remove(chat)}>
@@ -263,14 +236,8 @@ export default function Investigator() {
         </ul>
       </aside>
 
-      {tab !== 'chats' && (
-        <section className="min-w-0 flex-1 md:overflow-y-auto">
-          {tab === 'cases' && <Cases />}
-          {tab === 'watches' && <Watches onSeen={watchesSeen} />}
-          {tab === 'proposals' && <Proposals />}
-        </section>
-      )}
-      <section className={`min-h-[60vh] min-w-0 flex-1 flex-col ${tab === 'chats' ? 'flex' : 'hidden'}`}>
+      <section className="flex min-h-[60vh] min-w-0 flex-1 flex-col">
+        {open !== null && <h1 className="truncate pb-3 text-lg font-semibold">{chats.find(chat => chat.id === open)?.title ?? 'Chat'}</h1>}
         <div className="flex-1 space-y-6 overflow-y-auto pb-4" aria-live="polite">
           {open === null && (
             <div className="space-y-4 py-8 text-center">
@@ -302,7 +269,7 @@ export default function Investigator() {
           <p className="pb-2 text-sm">
             The chat is switched off. An administrator can start it on the Agents page.
             {canRequest && ' You can still scrape and crawl from here.'}
-            {agents.length > 1 && <> <AppLink className="underline" href="/agents">Open the agents</AppLink></>}
+            {agents.length > 1 && <> <AppLink className="underline" href="/admin/agents">Open the agents</AppLink></>}
           </p>
         )}
         {(error ?? lost) && <p role="alert" className="pb-2 text-sm text-danger">{error ?? lost}</p>}

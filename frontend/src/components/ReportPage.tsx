@@ -57,7 +57,7 @@ export function PageHidden({ how }: { how: Reported }) {
         {how === 'hidden' ? 'This page is hidden now' : 'This page is not available any more'}
       </h1>
       <p className="text-sm text-muted-foreground">{how === 'hidden' ? 'Thank you. An administrator will check it.' : 'It may be hidden already.'}</p>
-      <Button asChild><AppLink href="/my-scraps">Go to My Scraps</AppLink></Button>
+      <Button asChild><AppLink href="/pages">Go to your saved pages</AppLink></Button>
     </div>
   )
 }

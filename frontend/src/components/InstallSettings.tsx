@@ -122,11 +122,11 @@ function Form({ initial }: { initial: Settings }) {
             <h2 className="text-lg font-semibold">What is opened, saved and compared</h2>
             <Switch label="Open onion sites only when the abuse list is loaded" checked={draft.require_blocklist} onChange={require_blocklist => change({ require_blocklist })}>
               Without a list, no onion site is opened. If you switch this off and no list is loaded, <strong>known abuse sites are not blocked</strong>.
-              A loaded list is always used. Load it on the <AppLink className="underline" href="/crawler">crawler page</AppLink>.
+              A loaded list is always used. Load it on the <AppLink className="underline" href="/admin/crawler">crawler page</AppLink>.
             </Switch>
             <Switch label="Use the stop terms for scrapes of users too" checked={draft.stop_terms_for_users} onChange={stop_terms_for_users => change({ stop_terms_for_users })}>
               A page with a stop term in its title, description or headings is not saved. The user is told, and the site is not blocked. The crawler
-              always uses the terms. They are on its <AppLink className="underline" href="/crawler">page</AppLink>.
+              always uses the terms. They are on its <AppLink className="underline" href="/admin/crawler">page</AppLink>.
             </Switch>
             <Switch label="Allow comparing forum accounts" checked={draft.account_comparison} onChange={account_comparison => change({ account_comparison })}>
               Administrators can then ask the agent <code>@linking</code> whether two forum accounts may belong to one person. That processes personal data:
@@ -139,7 +139,7 @@ function Form({ initial }: { initial: Settings }) {
               <h2 className="text-lg font-semibold">Scrape and crawl from the chat</h2>
               <p className="text-sm text-muted-foreground">
                 Nothing starts before the user confirms the address. Every crawl a user asks for also waits for your approval,
-                under <AppLink className="underline" href="/admin/requests">Crawl requests</AppLink>. This works while the agents are off too.
+                under <AppLink className="underline" href="/admin/crawler/requests">Requests of users</AppLink>. This works while the agents are off too.
               </p>
             </div>
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -203,7 +203,7 @@ function Form({ initial }: { initial: Settings }) {
             {shorter.deletes.pages !== null && (
               <p>
                 Saved pages of all users: those older than {shorter.changes.keep_pages_days} days are deleted, from now on and always, with everything found in them.
-                Now that is {pagesText(shorter.deletes.pages)}. It starts in 24 hours. Until then, all users see a message and can put pages they need into a case.
+                Now that is {pagesText(shorter.deletes.pages)}. It starts in 7 days. Until then, all users see a message and can put pages they need into a case.
               </p>
             )}
           </ConfirmDialog>

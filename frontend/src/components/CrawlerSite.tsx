@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import api from '../services/api'
+import AppLink from './AppLink'
 import { Button } from './ui/button'
 import { Input } from './ui/input'
 
@@ -157,9 +158,9 @@ export default function CrawlerSite({ id, onChanged }: { id: number; onChanged: 
             <li key={page.url} className="break-all">
               <span className="text-xs text-muted-foreground">{page.status} · </span>
               {page.session_id && page.final_url ? (
-                <a className="hover:underline" href={`/scrap-detail/${page.session_id}/${encodeURIComponent(page.final_url)}`}>
+                <AppLink className="hover:underline" href={`/pages/${page.session_id}/${encodeURIComponent(page.final_url)}`}>
                   {page.title || page.url}
-                </a>
+                </AppLink>
               ) : page.url}
               {page.title && <span className="text-xs text-muted-foreground"> · {pathOf(page.url)}</span>}
               {page.versions > 1 && <span className="text-xs"> · {page.versions} versions</span>}

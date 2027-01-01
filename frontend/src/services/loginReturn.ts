@@ -1,4 +1,4 @@
-const HOME = '/dashboard'
+const HOME = '/pages'
 
 /** The page to open after login. It comes from the address bar, so only a path of this app is accepted. */
 export function safePath(path: string | null) {

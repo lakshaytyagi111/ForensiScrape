@@ -1,26 +1,29 @@
 import { useState } from 'react'
 import { FolderPlus } from 'lucide-react'
 import api, { ApiError } from '../services/api'
+import AppLink from './AppLink'
 import { Button } from './ui/button'
 import { Input } from './ui/input'
 
 type CaseRow = { id: number; title: string; closed: boolean }
 
 /** A button that opens a list of cases. Place it in a wrapping flex row: the list takes a line of its own */
-export default function SaveToCase({ item }: { item: { run_id: number } | { session_id: number } }) {
+export default function SaveToCase({ item, onSaved }: { item: { run_id: number } | { session_id: number }; onSaved?: () => void }) {
   const [cases, setCases] = useState<CaseRow[] | null>(null)
   const [title, setTitle] = useState('')
   const [message, setMessage] = useState<string | null>(null)
+  const [saved, setSaved] = useState<{ id: number; title: string } | null>(null)
   const [busy, setBusy] = useState(false)
 
   const run = async (change: () => Promise<void>) => {
     setBusy(true)
     setMessage(null)
+    setSaved(null)
     try {
       await change()
     } catch (e) {
       const notMine = 'session_id' in item && e instanceof ApiError && e.status === 404
-      setMessage(notMine ? 'Only pages from your own scrapes can be added. Scrape this address first.' : (e as Error).message)
+      setMessage(notMine ? 'Only your own saved pages can be added. Open the page and add it to them first.' : (e as Error).message)
     }
     setBusy(false)
   }
@@ -30,9 +33,10 @@ export default function SaveToCase({ item }: { item: { run_id: number } | { sess
   })
   const save = async (id: number, name: string) => {
     await api.post(`/api/cases/${id}/items`, item)
-    setMessage(`Saved to ${name}`)
+    setSaved({ id, title: name })
     setCases(null)
     setTitle('')
+    onSaved?.()
   }
   const saveToNew = async () => {
     const { id } = (await api.post('/api/cases', { title })).data
@@ -63,6 +67,11 @@ export default function SaveToCase({ item }: { item: { run_id: number } | { sess
             <Button size="sm" type="submit" disabled={busy}>Save</Button>
           </form>
         </div>
+      )}
+      {saved && (
+        <p role="status" className="order-last basis-full break-words text-xs text-muted-foreground">
+          Saved to {saved.title}. <AppLink className="underline" href={`/cases/${saved.id}`}>Open the case</AppLink>
+        </p>
       )}
       {message && <p role="status" className="order-last basis-full break-words text-xs text-muted-foreground">{message}</p>}
     </>

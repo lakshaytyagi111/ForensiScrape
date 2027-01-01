@@ -1,10 +1,10 @@
 import { useEffect, useRef } from 'react'
 import { Menu, X } from 'lucide-react'
-import type { UserInfo } from '../services/types'
+import type { ComponentProps } from 'react'
 import Sidebar from './Sidebar'
 
 /** The sidebar for small screens. It stays closable if the window grows while it is open. */
-export default function MenuDialog({ user, onLoggedOut }: { user: UserInfo | null; onLoggedOut: () => void }) {
+export default function MenuDialog(props: ComponentProps<typeof Sidebar>) {
   const dialog = useRef<HTMLDialogElement>(null)
   const button = useRef<HTMLButtonElement>(null)
   const openedAt = useRef('')
@@ -42,7 +42,7 @@ export default function MenuDialog({ user, onLoggedOut }: { user: UserInfo | nul
         >
           <X className="w-5 h-5" />
         </button>
-        <Sidebar user={user} onLoggedOut={onLoggedOut} />
+        <Sidebar {...props} />
       </dialog>
     </>
   )

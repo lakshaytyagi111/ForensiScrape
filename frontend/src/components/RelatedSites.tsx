@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
 import api from '../services/api'
 import { closestLayout } from '../services/similarity'
+import { timeText } from '../services/time'
+import AppLink from './AppLink'
 import { Card, CardContent } from './ui/card'
 
 type Relation =
@@ -85,7 +87,7 @@ export default function RelatedSites({ sessionId, finalUrl, captured }: { sessio
     return (
       <Card>
         <CardContent className="p-5 space-y-3">
-          <h2 className="text-lg font-semibold">Related Sites</h2>
+          <h2 className="text-lg font-semibold">Related sites</h2>
           <p className="text-sm italic text-muted-foreground">Not compared: this page was saved before comparison existed.</p>
         </CardContent>
       </Card>
@@ -94,9 +96,9 @@ export default function RelatedSites({ sessionId, finalUrl, captured }: { sessio
   return (
     <Card>
       <CardContent className="p-5 space-y-3">
-        <h2 className="text-lg font-semibold">Related Sites</h2>
+        <h2 className="text-lg font-semibold">Related sites</h2>
         <p className="text-sm text-muted-foreground">
-          Automatic comparison with other saved scrapes. These are leads to check, not findings.
+          Automatic comparison with other saved pages. These are leads to check, not findings.
         </p>
         <h3 className="font-medium">Same content or contact details</h3>
         {error && <p className="text-sm text-danger">{error}</p>}
@@ -109,12 +111,12 @@ export default function RelatedSites({ sessionId, finalUrl, captured }: { sessio
           return (
             <div key={site.session_id} className="border rounded-md p-3 text-sm space-y-1">
               <div className="flex items-start justify-between gap-3">
-                <a
-                  href={`/scrap-detail/${site.session_id}/${encodeURIComponent(site.final_url)}`}
+                <AppLink
+                  href={`/pages/${site.session_id}/${encodeURIComponent(site.final_url)}`}
                   className="font-medium break-all hover:underline"
                 >
                   {site.host}
-                </a>
+                </AppLink>
                 <span className={`px-2 py-1 rounded text-xs shrink-0 ${relation.badge}`}>
                   {relation.label}
                 </span>
@@ -123,7 +125,7 @@ export default function RelatedSites({ sessionId, finalUrl, captured }: { sessio
               <p className="text-muted-foreground">
                 Layout {percent(closestLayout(site))} · Text {percent(site.text_similarity)} ·{' '}
                 {site.shared_forms} shared form(s) · {site.shared_assets.length} shared file(s) · fetched{' '}
-                {new Date(site.fetched_at).toLocaleString()}
+                {timeText(site.fetched_at)}
               </p>
               {Object.entries(site.same_operator_hints).map(([kind, values]) => (
                 <p key={kind} className="break-all">
@@ -148,12 +150,12 @@ export default function RelatedSites({ sessionId, finalUrl, captured }: { sessio
         )}
         {structure.map(site => (
           <div key={site.session_id} className="border rounded-md p-3 text-sm space-y-1">
-            <a
-              href={`/scrap-detail/${site.session_id}/${encodeURIComponent(site.final_url)}`}
+            <AppLink
+              href={`/pages/${site.session_id}/${encodeURIComponent(site.final_url)}`}
               className="font-medium break-all hover:underline"
             >
               {site.host}
-            </a>
+            </AppLink>
             {site.title && <p className="break-words">{site.title}</p>}
             <p className="text-muted-foreground">
               {site.matching_page_types} of {site.page_types} page types here match, {site.their_matching_page_types} of{' '}

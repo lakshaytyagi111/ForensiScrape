@@ -36,7 +36,7 @@ the box, each with its reason below.
 
 ## Requests of users
 
-Users can ask for a crawl in the [chat](../using/chat.md). It waits under **Administration**, **Crawl requests**, and an alert tells all administrators. You
+Users can ask for a crawl in the [chat](../using/chat.md). It waits under **Crawler**, **Requests of users**, and an alert tells all administrators. You
 see the name, the address and the numbers, never the chat.
 
 - **Read the whole address.** You can change the number of pages and the link depth, and add a note that the user can read.

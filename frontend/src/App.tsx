@@ -6,19 +6,16 @@ import Footer from './components/Footer'
 import Header from './components/Header'
 import Sidebar from './components/Sidebar'
 
-import Dashboard from './pages/Dashboard'
-import Login from './pages/Login'
-import Register from './pages/Register'
-import Scrap from './pages/Scrap'
-import MyScraps from './pages/MyScraps'
-import ScrappedData from './pages/ScrappedData'
-import Profile from './pages/Profile'
-import Crawler from './pages/Crawler'
-import Agents from './pages/Agents'
 import Admin from './pages/Admin'
+import Cases from './pages/Cases'
+import Chat from './pages/Chat'
+import Login from './pages/Login'
+import Page from './pages/Page'
+import Pages from './pages/Pages'
+import Profile from './pages/Profile'
+import Register from './pages/Register'
 import Setup from './pages/Setup'
-import Investigator from './pages/Investigator'
-import GuestHome from './pages/GuestHome'
+import Watches from './pages/Watches'
 import ErrorPage from './pages/ErrorPage'
 import ErrorBoundary from './components/ErrorBoundary'
 import Updating from './components/Updating'
@@ -28,7 +25,8 @@ import { usePageFocus } from './hooks/usePageFocus'
 import { countOf } from './services/alerts'
 import api, { listen, type UpdateState } from './services/api'
 import { loginPath, safePath } from './services/loginReturn'
-import { titleOf } from './services/routes'
+import { go, goInstead } from './services/navigate'
+import { movedTo, titleOf } from './services/routes'
 import type { UserInfo } from './services/types'
 import { forgetUnsaved, mayOpenNewAddress } from './services/unsaved'
 
@@ -36,41 +34,13 @@ import { forgetUnsaved, mayOpenNewAddress } from './services/unsaved'
 const Docs = lazy(() => import('./pages/Docs'))
 const Legal = lazy(() => import('./pages/Legal'))
 
-type RouteKey =
-  | 'dashboard'
-  | 'login'
-  | 'register'
-  | 'scrap'
-  | 'my-scraps'
-  | 'scrap-detail'
-  | 'profile'
-  | 'crawler'
-  | 'agents'
-  | 'admin'
-  | 'setup'
-  | 'investigator'
-  | 'docs'
-  | 'policy'
-  | 'privacy'
-
-const PUBLIC_ROUTES: RouteKey[] = ['login', 'register']
-const PROTECTED_ROUTES: RouteKey[] = [
-  'scrap',
-  'my-scraps',
-  'scrap-detail',
-  'profile',
-  'crawler',
-  'agents',
-  'admin',
-  'investigator',
-]
-
+const PUBLIC_ROUTES = ['login', 'register']
+const PROTECTED_ROUTES = ['pages', 'cases', 'watches', 'chat', 'admin', 'profile']
 // For everybody, and also while the backend is down: that is when the docs are needed most
-const OPEN_ROUTES: RouteKey[] = ['docs', 'policy', 'privacy']
+const OPEN_ROUTES = ['docs', 'policy', 'privacy']
+const KNOWN_ROUTES = ['setup', ...OPEN_ROUTES, ...PUBLIC_ROUTES, ...PROTECTED_ROUTES]
 
-const KNOWN_ROUTES: string[] = ['dashboard', 'setup', ...OPEN_ROUTES, ...PUBLIC_ROUTES, ...PROTECTED_ROUTES]
-
-const routeOf = (path: string) => (path.replace(/^\//, '').split('/')[0] as RouteKey) || 'dashboard'
+const routeOf = (path: string) => path.replace(/^\//, '').split('/')[0]
 
 function usePath() {
   const [path, setPath] = useState(() => window.location.pathname)
@@ -123,10 +93,9 @@ export default function App() {
         const res = await api.get('/api/check-auth')
         if (stopped) return
         const here = routeOf(window.location.pathname)
-        if (wasIn.current && !res.authenticated && (here === 'dashboard' || PROTECTED_ROUTES.includes(here))) {
+        if (wasIn.current && !res.authenticated && PROTECTED_ROUTES.includes(here)) {
           forgetUnsaved() // it cannot be saved any more, so there is nothing to ask
-          window.history.replaceState({ notice: 'ended' }, '', loginPath())
-          window.dispatchEvent(new PopStateEvent('popstate'))
+          goInstead(loginPath(), { notice: 'ended' })
         }
         wasIn.current = Boolean(res.authenticated)
         setIsAuthenticated(Boolean(res.authenticated))
@@ -170,29 +139,27 @@ export default function App() {
   const loggedOut = () => {
     // Together with the new path, so that the login page is not left again at once
     forgetUser()
-    window.history.pushState({}, '', '/login')
-    window.dispatchEvent(new PopStateEvent('popstate'))
+    go('/login')
   }
 
   const alerts = useAlerts(isAuthenticated && user ? user.id : null)
 
-  let redirect: string | null = path === '/api-keys' ? '/scrap' : null // a bookmark from older versions
-  if (authChecked && !isAuthenticated && PROTECTED_ROUTES.includes(route)) redirect = loginPath()
+  let redirect = movedTo(path, window.location.search)
+  if (!redirect && authChecked && !isAuthenticated && PROTECTED_ROUTES.includes(route)) redirect = loginPath()
   if (authChecked && isAuthenticated && PUBLIC_ROUTES.includes(route)) {
     redirect = safePath(new URLSearchParams(window.location.search).get('next'))
   }
   useEffect(() => {
     if (!redirect) return
-    window.history.replaceState({}, '', redirect) // replaced, or Back would lead here again
-    window.dispatchEvent(new PopStateEvent('popstate'))
+    goInstead(redirect) // or Back would lead here again
   }, [redirect])
 
   const isOpen = OPEN_ROUTES.includes(route)
   const main = usePageFocus(path, (authChecked || isOpen) && !redirect)
   const news = countOf(alerts.alerts)
   useEffect(() => {
-    document.title = `${news ? `(${news}) ` : ''}${titleOf(route)} - ForensiScrape`
-  }, [route, news])
+    document.title = `${news ? `(${news}) ` : ''}${titleOf(path)} - ForensiScrape`
+  }, [path, news])
 
   if (!authChecked && !isOpen) {
     if (updating !== null) return <Updating {...updating} />
@@ -220,14 +187,14 @@ export default function App() {
 
       {isAuthenticated && (
         <aside className="w-64 hidden lg:block">
-          <Sidebar user={user} onLoggedOut={loggedOut} />
+          <Sidebar path={path} user={user} newResults={alerts.alerts?.watches ?? 0} onLoggedOut={loggedOut} />
         </aside>
       )}
 
       <div className="min-w-0 flex-1 flex flex-col overflow-hidden">
         {isAuthenticated && (
           <Header
-            route={route}
+            path={path}
             user={user}
             alerts={alerts}
             onLoggedOut={loggedOut}
@@ -241,14 +208,13 @@ export default function App() {
         <main ref={main} id="main" tabIndex={-1} className="flex-1 overflow-y-auto">
           <div className="max-w-6xl mx-auto px-3 py-8 sm:px-6">
 
-            {/* The key gives each page a fresh start after another one crashed */}
-            <ErrorBoundary key={route}>
+            {/* The key gives each page a fresh start after another one crashed. A saved page reads its address only once */}
+            <ErrorBoundary key={route === 'pages' ? path : route}>
             {!KNOWN_ROUTES.includes(route) && !redirect && <ErrorPage error={404} />}
 
             {/* ---------- PUBLIC ---------- */}
             {!isAuthenticated && route === 'login' && <Login onLogin={() => setLogins(n => n + 1)} />}
             {!isAuthenticated && route === 'register' && <Register />}
-            {!isAuthenticated && route === 'dashboard' && <GuestHome />}
 
             <Suspense fallback={<p className="text-sm text-muted-foreground">Loading…</p>}>
               {route === 'docs' && <Docs />}
@@ -258,14 +224,11 @@ export default function App() {
             {route === 'setup' && <Setup user={user} onLoggedOut={forgetUser} />}
 
             {/* ---------- AUTHENTICATED ---------- */}
-            {isAuthenticated && route === 'dashboard' && <Dashboard />}
-            {isAuthenticated && route === 'scrap' && <Scrap />}
-            {isAuthenticated && route === 'my-scraps' && <MyScraps />}
-            {isAuthenticated && route === 'scrap-detail' && <ScrappedData />}
-            {isAuthenticated && route === 'investigator' && <Investigator />}
+            {user && route === 'pages' && (path === '/pages' ? <Pages isAdmin={user.role === 'admin'} /> : <Page path={path} />)}
+            {isAuthenticated && route === 'cases' && <Cases path={path} />}
+            {isAuthenticated && route === 'watches' && <Watches />}
+            {isAuthenticated && route === 'chat' && <Chat />}
             {isAuthenticated && route === 'profile' && <Profile />}
-            {isAuthenticated && route === 'crawler' && (user?.role === 'admin' ? <Crawler /> : <ErrorPage error={403} />)}
-            {isAuthenticated && route === 'agents' && (user?.role === 'admin' ? <Agents /> : <ErrorPage error={403} />)}
             {user && route === 'admin' && (user.role === 'admin' ? <Admin path={path} user={user} /> : <ErrorPage error={403} />)}
             </ErrorBoundary>
             {(!isAuthenticated || isOpen) && <Footer />}

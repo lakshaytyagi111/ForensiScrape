@@ -18,7 +18,7 @@ app again or repeat the command. If no link appears, somebody can log in already
 ## 2. Choose your password
 
 Choose a password of at least 8 characters, and log in as `admin`.
-**Crawler**, **Agents** and **Administration** are in the menu. In a narrow window, the button at the top left opens the menu.
+The menu has a part **Administration** for you. In a narrow window, the button at the top left opens the menu.
 
 Keep the password safe. If you forget it, another administrator can make you a new link, or you make one on the server, in the
 backend folder:
@@ -32,30 +32,31 @@ On Linux it is `.venv/bin/python -m app.make_admin --link admin`.
 ## 3. Load the abuse list
 
 Open **Crawler** and press **Load the list from Ahmia**. It holds hashes of onion sites known for abuse material, which are then
-never opened. **Until you load it, no onion site is opened**, so do this before your first scrape. The dashboard reminds you under *First steps*. Load it again now and then to update it.
+never opened. **Until you load it, no onion site is opened**, so do this before you save your first page. **Saved pages** reminds you under *First steps*. Load it again now and then to update it.
 
 ## 4. Save your first page
 
-Open **Start Scrap**, enter an address and press **Start**. A harmless first test is the Tor Project's own onion site:
+Open **Saved pages**, enter an address and press **Save page**. A harmless first test is the Tor Project's own onion site:
 
 ```
 http://2gzyxa5ihm7nsggfxnu52rck2vv4rvmdlkiu3zzui5du4xyclen53wid.onion/
 ```
 
-Onion sites often take 5 to 30 seconds. The result is also kept under **My Scraps**.
+Onion sites often take 5 to 30 seconds. Then press **Open page** to read it. It stays in the list below.
 
 ## 5. Optional: switch on the chat
 
 Install Ollama and the model first ([step 4 of the installation](install-windows.md)). Then open **Agents**, check that a model is
-selected, and press **Start**. Now open **Investigation chat** and ask: *What have I saved so far?*
+selected, and press **Start**. Now open **Chat** and ask: *What have I saved so far?*
 
 ## Add other people
 
-Registration is closed at first. Open **Administration**, enter a name under **Add a user**, and give the person the link that
+Registration is closed at first. Open **Users**, enter a name under **Add a user**, and give the person the link that
 appears. [Users](../admin/users.md) explains the rest.
 
 ## Where to go next
 
-- [Scraping pages](../using/scraping.md)
-- [The investigation chat](../using/chat.md)
+- [Saving pages](../using/scraping.md)
+- [Reading a saved page](../using/results.md)
+- [The chat](../using/chat.md)
 - [The crawler](../admin/crawler.md)

@@ -27,7 +27,7 @@ unless an administrator approves it.
 
 ## Who can see what
 
-- **Saved pages are shared.** Any logged-in user can open one if they know its number and address, and they can appear in others' lists of related sites.
+- **Saved pages are shared.** Any logged-in user can open one if they know its number and address, and add it to their own pages. They can appear in others' lists of related sites. The app does not tell users who saved a page.
 - **Chats, cases and watches** are shown only to you, not to administrators in the app.
 - **If you ask for a crawl**, administrators see your name, the address and the numbers, not the chat.
 - **Whoever has access to the server or its database** can read everything except passwords and encrypted keys.

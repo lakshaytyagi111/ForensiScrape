@@ -61,7 +61,7 @@ export default function CrawlRequests() {
         {!data && failure === null && <p className="text-muted-foreground">Loading…</p>}
         {data?.crawler_on === false && (
           <p className="rounded-md border border-yellow-500 p-3">
-            The crawler is stopped. Sites you approve wait until you start it. <AppLink className="underline" href="/crawler">Open the crawler</AppLink>
+            The crawler is stopped. Sites you approve wait until you start it. <AppLink className="underline" href="/admin/crawler">Open the crawler</AppLink>
           </p>
         )}
         {data?.requests.length === 0 && <p className="italic text-muted-foreground">No requests.</p>}
@@ -120,7 +120,7 @@ function Row({ request, crawlerOn, onDone }: { request: Waiting; crawlerOn: bool
         {pages(request.max_pages)}, {links(request.max_depth)} · {time(request.confirmed_at)} · expires {time(request.expires_at)}
       </p>
       {approved && <p>This site is approved already. Its settings stay, and the numbers of the request are not used.</p>}
-      {closed && <p>This site is {request.site_status}. To approve the request, change that on the <AppLink className="underline" href={`/crawler?status=${request.site_status}&q=${encodeURIComponent(host)}`}>Crawler page</AppLink> first.</p>}
+      {closed && <p>This site is {request.site_status}. To approve the request, change that on the <AppLink className="underline" href={`/admin/crawler?status=${request.site_status}&q=${encodeURIComponent(host)}`}>Crawler page</AppLink> first.</p>}
       <form ref={form} onSubmit={e => e.preventDefault()} className="space-y-3">
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-4">
           {!approved && <>

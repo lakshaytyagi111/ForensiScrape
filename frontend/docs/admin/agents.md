@@ -21,7 +21,7 @@ The usual order is: crawl the forum, map it, then compare accounts.
 
 ## Decide about proposals
 
-A proposal changes nothing until you press **Approve**. Read the quotes first. Automatic proposals wait in the **Proposals** tab of the chat.
+A proposal changes nothing until you press **Approve**. Read the quotes first. Automatic proposals wait on the page **Agents**.
 
 **A website can contain text that tries to steer the model.** Most of it is filtered out, but not all. This is why a person decides.
 

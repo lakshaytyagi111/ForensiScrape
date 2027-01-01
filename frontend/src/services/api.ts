@@ -49,10 +49,10 @@ export function listen(to: Listener) {
 }
 
 /** During an update the server refuses requests before doing anything, so all of them can be repeated, a POST too. */
-async function request(path: string, opts: RequestInit = {}) {
+async function request(path: string, opts: RequestInit = {}, read = (res: Response): Promise<any> => res.json()) { // eslint-disable-line @typescript-eslint/no-explicit-any
   for (;;) {
     try {
-      const data = await send(path, opts)
+      const data = await send(path, opts, read)
       listener.updating(null)
       return data
     } catch (e) {
@@ -68,7 +68,7 @@ async function request(path: string, opts: RequestInit = {}) {
   }
 }
 
-async function send(path: string, opts: RequestInit) {
+async function send(path: string, opts: RequestInit, read: (res: Response) => Promise<unknown>) {
   let res: Response
   try {
     res = await fetch(BASE + path, {
@@ -80,10 +80,21 @@ async function send(path: string, opts: RequestInit) {
   } catch {
     throw new ApiError(0, null)
   }
-  const data = await res.json().catch(() => null)
+  const data = await (res.ok ? read(res) : res.json()).catch(() => null)
   // Our backend always sends JSON. A bare 500 comes from the proxy: the backend is not running
   if (!res.ok) throw new ApiError(res.status === 500 && !data ? 502 : res.status, data)
   return data
+}
+
+/** Loads the file first and then saves it, so that an error is shown and never saved as if it were the file */
+export async function saveFile(path: string, name: string) {
+  const file: Blob | null = await request(path, {}, res => res.blob())
+  if (!file) throw new ApiError(0, null)
+  const link = document.createElement('a')
+  link.href = URL.createObjectURL(file)
+  link.download = name
+  link.click()
+  setTimeout(() => URL.revokeObjectURL(link.href), 60000) // the browser may still be reading it
 }
 
 export default {

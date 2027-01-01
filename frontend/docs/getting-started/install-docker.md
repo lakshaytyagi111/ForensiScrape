@@ -77,7 +77,7 @@ name then appears in public lists of certificates.
 - **Do not put another proxy or CDN in front.** The app would see its address instead of the visitors' addresses.
 - Docker opens its ports past firewalls such as `ufw`. To limit who can reach the server, use the firewall of your provider or network.
 - To combine files, put more of them in `COMPOSE_FILE`, with `:` between them.
-- Enter your name and contact before others use it: **Administration**, **Settings**.
+- Enter your name and contact before others use it, under **Settings**.
 
 ## Backup
 

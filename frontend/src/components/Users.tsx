@@ -114,7 +114,7 @@ export default function Users({ self }: { self: number }) {
           </div>
           {error && (
             <p role="alert" className="text-sm text-danger">
-              {error}{heldCases && <>. <AppLink className="underline" href="/admin/cases">Open the cases</AppLink></>}
+              {error}{heldCases && <>. <AppLink className="underline" href="/admin/holds">Open the cases</AppLink></>}
             </p>
           )}
           <p role="status" className="text-sm empty:hidden">{message}</p>

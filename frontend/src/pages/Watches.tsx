@@ -2,10 +2,12 @@ import { useEffect, useRef, useState } from 'react'
 import { Trash2 } from 'lucide-react'
 import { useLoad } from '../hooks/useLoad'
 import api from '../services/api'
-import { PageLink } from './ChatTurn'
-import LoadFailed from './LoadFailed'
-import { Button } from './ui/button'
-import { Input } from './ui/input'
+import { refreshAlerts } from '../services/alerts'
+import { timeText } from '../services/time'
+import { PageLink } from '../components/ChatTurn'
+import LoadFailed from '../components/LoadFailed'
+import { Button } from '../components/ui/button'
+import { Input } from '../components/ui/input'
 
 type Watch = { id: number; kind: string; value: string }
 type Alert = Watch & { session_id: number; detail: string; seen: number; created_at: number; url: string; title: string | null }
@@ -14,7 +16,7 @@ const KINDS: Record<string, string> = { word: 'Word or phrase', value: 'Wallet o
 
 const getWatches = async (): Promise<{ watches: Watch[]; alerts: Alert[] }> => (await api.get('/api/watches')).data
 
-export default function Watches({ onSeen }: { onSeen: () => void }) {
+export default function Watches() {
   const { data, error: failure, reload } = useLoad(getWatches)
   const marked = useRef(false)
   const [kind, setKind] = useState('word')
@@ -25,8 +27,8 @@ export default function Watches({ onSeen }: { onSeen: () => void }) {
     // New alerts stay highlighted on this visit, but count as seen from now on. Only once they were really shown
     if (!data || marked.current) return
     marked.current = true
-    api.post('/api/watches/seen').then(onSeen).catch(() => {})
-  }, [data, onSeen])
+    api.post('/api/watches/seen').then(refreshAlerts).catch(() => {})
+  }, [data])
 
   const act = async (change: () => Promise<unknown>) => {
     try {
@@ -39,6 +41,7 @@ export default function Watches({ onSeen }: { onSeen: () => void }) {
   }
   return (
     <div className="space-y-4 text-sm">
+      <h1 className="text-2xl font-semibold">Watches</h1>
       <p className="text-muted-foreground">
         You get an alert when a page saved for you from now on has a watched word, wallet or contact, or when a watched site changed.
         Watching does not visit any site by itself.
@@ -53,7 +56,7 @@ export default function Watches({ onSeen }: { onSeen: () => void }) {
       {error && <p role="alert" className="text-danger">{error}</p>}
       {failure !== null && <LoadFailed what="your watches" error={failure} onRetry={reload} />}
       {!data && failure === null && <p className="text-muted-foreground">Loading…</p>}
-      {data?.watches.length === 0 && <p className="italic text-muted-foreground">You watch nothing yet.</p>}
+      {data?.watches.length === 0 && <p className="italic text-muted-foreground">You watch nothing yet. Press Watch beside a wallet or contact on a saved page, or enter it above.</p>}
       <ul className="flex flex-wrap gap-2">
         {data?.watches.map(w => (
           <li key={w.id} className="flex max-w-full items-center gap-2 rounded-md border px-3 py-1">
@@ -62,7 +65,8 @@ export default function Watches({ onSeen }: { onSeen: () => void }) {
           </li>
         ))}
       </ul>
-      {data && <h2 className="font-semibold">Alerts</h2>}
+      {data && <h2 className="text-lg font-semibold">Results</h2>}
+      {data?.alerts.length === 100 && <p className="text-muted-foreground">The newest 100 are shown.</p>}
       {data?.alerts.length === 0 && <p className="italic text-muted-foreground">Nothing yet.</p>}
       <ul className="divide-y">
         {data?.alerts.map(a => (
@@ -70,7 +74,7 @@ export default function Watches({ onSeen }: { onSeen: () => void }) {
             <p className="break-words">{!a.seen && <b>New: </b>}{a.value}</p>
             <p className="break-words text-muted-foreground">{a.detail}</p>
             <PageLink id={a.session_id} url={a.url} title={a.title} />
-            <span className="block text-xs text-muted-foreground">{new Date(a.created_at * 1000).toLocaleString()}</span>
+            <span className="block text-xs text-muted-foreground">{timeText(a.created_at)}</span>
           </li>
         ))}
       </ul>

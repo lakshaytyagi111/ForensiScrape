@@ -1,6 +1,6 @@
 # Hidden pages, deletion and cases on hold
 
-For administrators, under **Administration**.
+For administrators, under **Hidden pages** and **Cases on hold** in the menu.
 
 **Hiding is not deleting.** A hidden page cannot be opened by anybody in the app, but it is still in the database and you can show it again.
 Only **Delete for good** removes its content.
@@ -21,7 +21,7 @@ one of them can still be there.
 
 ## Decide
 
-Open **Administration**, **Hidden pages**. For your protection you see the number, the site, the reason and who reported the page, but never its title,
+Open **Hidden pages**. For your protection you see the number, the site, the reason and who reported the page, but never its title,
 full address or content. Ask the person who reported it.
 
 | Button | What happens |
@@ -58,7 +58,7 @@ The deletion runs in the background, a few pages at a time, and cannot be stoppe
 ## Cases on hold
 
 A hold is for a case that must be preserved, for example for a court. The owner sets it in the [case](../using/cases.md), or you do it under
-**Administration**, **Cases**. **Only an administrator can lift it.** You see the number and owner of each case, never its title or content.
+**Cases on hold**. **Only an administrator can lift it.** You see the number and owner of each case, never its title or content.
 
 While a case is on hold:
 

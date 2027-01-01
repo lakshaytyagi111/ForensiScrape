@@ -18,12 +18,12 @@ beforeEach(() => {
   events = new EventTarget()
   vi.stubGlobal('window', Object.assign(events, { confirm, location, history: { pushState } }))
   forgetUnsaved()
-  open('/investigator')
+  open('/cases/3')
 })
 afterEach(() => vi.unstubAllGlobals())
 
 it('asks nothing when nothing is unsaved', () => {
-  open('/scrap')
+  open('/pages')
   expect(mayLeave()).toBe(true)
   expect(mayOpenNewAddress()).toBe(true)
   expect(closeWindow()).toBe(false)
@@ -43,7 +43,7 @@ it('asks only once when the user says yes', () => {
   askBeforeLeaving('Leave?')
   confirm.mockReturnValue(true)
   expect(mayLeave()).toBe(true)
-  open('/scrap')
+  open('/pages')
   expect(mayOpenNewAddress()).toBe(true)
   expect(closeWindow()).toBe(false)
   expect(confirm).toHaveBeenCalledTimes(1)
@@ -52,9 +52,9 @@ it('asks only once when the user says yes', () => {
 it('puts the address back when a new one is refused', () => {
   askBeforeLeaving('Leave?')
   confirm.mockReturnValue(false)
-  open('/scrap')
+  open('/pages')
   expect(mayOpenNewAddress()).toBe(false)
-  expect(pushState).toHaveBeenCalledWith({}, '', 'http://app/investigator')
+  expect(pushState).toHaveBeenCalledWith({}, '', 'http://app/cases/3')
 })
 
 it('does not ask when the page stays the same', () => {

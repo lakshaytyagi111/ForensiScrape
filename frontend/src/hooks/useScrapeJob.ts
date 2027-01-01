@@ -4,23 +4,8 @@ import api, { ApiError } from '../services/api'
 import { refusal } from '../services/limits'
 import { watchJob } from '../services/socket'
 
-/** GET /scrap/jobs/<id>/result */
-export type ScrapeResult = {
-  session_id: number
-  final_url: string
-  fetched_at: string
-  html_content: {
-    title: string | null
-    redirects: { url: string }[]
-    favicon: string | null
-    meta_description: string | null
-    content: string
-  }
-  images_data: { images: { url: string; alt: string | null }[] }
-  mail: { regular_mails: string[]; maybe_mails: string[] }
-  urls: { urls: { url: string; text: string | null }[] }
-  crypto_addresses: { crypto_addresses: Record<string, string[]> }
-}
+/** GET /scrap/jobs/<id>/result: which page it became */
+export type ScrapeResult = { session_id: number; final_url: string; title: string | null; fetched_at: string }
 
 const POLL_MS = 2000
 const POLL_MS_WHEN_OFFLINE = 5000

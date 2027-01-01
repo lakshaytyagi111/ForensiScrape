@@ -36,12 +36,12 @@ const PROBLEM = 'border-b bg-amber-50 px-4 py-2 text-amber-950 dark:bg-amber-950
 
 function ProblemLink({ of }: { of: string }) {
   if (of === 'tor_down') return <AppLink className="underline" href="/docs/using/alerts">What this means</AppLink>
-  if (of === 'pages_expire') return <AppLink className="underline" href="/my-scraps">Open your pages</AppLink>
-  if (of === 'blocklist_missing') return <AppLink className="underline" href="/crawler">Open the crawler page to load it</AppLink>
+  if (of === 'pages_expire') return <AppLink className="underline" href="/pages">Open your pages</AppLink>
+  if (of === 'blocklist_missing') return <AppLink className="underline" href="/admin/crawler">Open the crawler page to load it</AppLink>
   if (of === 'pages_reported') return <AppLink className="underline" href="/admin/pages">Open hidden pages</AppLink>
-  if (of === 'crawl_requests') return <AppLink className="underline" href="/admin/requests">Open the crawl requests</AppLink>
-  if (of === 'crawler_paused') return <AppLink className="underline" href="/crawler">Open the crawler</AppLink>
-  if (of === 'agents') return <AppLink className="underline" href="/agents">Open the agents</AppLink>
+  if (of === 'crawl_requests') return <AppLink className="underline" href="/admin/crawler/requests">Open the crawl requests</AppLink>
+  if (of === 'crawler_paused') return <AppLink className="underline" href="/admin/crawler">Open the crawler</AppLink>
+  if (of === 'agents') return <AppLink className="underline" href="/admin/agents">Open the agents</AppLink>
   return null
 }
 
@@ -127,7 +127,7 @@ export function AlertBell({ alerts, error, unreachable }: State) {
               <h3 className="font-medium">Your watches</h3>
               <p>
                 {alerts.watches} new {alerts.watches === 1 ? 'result' : 'results'}.{' '}
-                <AppLink className="underline" href="/investigator?tab=watches">Open the watches</AppLink>
+                <AppLink className="underline" href="/watches">Open the watches</AppLink>
               </p>
             </section>
           )}
@@ -138,7 +138,7 @@ export function AlertBell({ alerts, error, unreachable }: State) {
               {alerts.requests.map(request => (
                 <p key={request.id}>
                   Your crawl request{request.host && <> for {request.host}</>} was {request.status}.{' '}
-                  <AppLink className="underline" href={`/investigator?chat=${request.chat_id}`}>Open the chat</AppLink>
+                  <AppLink className="underline" href={`/chat/${request.chat_id}`}>Open the chat</AppLink>
                 </p>
               ))}
             </section>
@@ -158,7 +158,7 @@ export function AlertBell({ alerts, error, unreachable }: State) {
                     <p>{job.message || 'The scrape failed'}</p>
                     <p className="text-xs text-muted-foreground">{time(job.failed_at)}</p>
                     <div className="flex flex-wrap items-center gap-3">
-                      <AppLink className="underline" href={`/scrap?url=${encodeURIComponent(job.url)}`}>Try again</AppLink>
+                      <AppLink className="underline" href={`/pages?url=${encodeURIComponent(job.url)}`}>Try again</AppLink>
                       <CopyButton value={job.url} label="Copy address" />
                       <Button size="sm" variant="secondary" aria-disabled={busy} onClick={() => dismiss([job.id])}>Dismiss</Button>
                     </div>
