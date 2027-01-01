@@ -9,6 +9,7 @@ from app.db_pool import get_db_connection, retry_deadlocks, transaction
 from app.errors import DatabaseUnavailable
 from app.models.deletion_model import remove_content
 from app.models.log_model import LogModel
+from app.models.settings_model import WAIT_DAYS
 
 log = logging.getLogger(__name__)
 
@@ -85,8 +86,8 @@ class PageRetention:
 
 
 def _pages_days(cursor, lock=''):
-    """None if pages are kept, or if the day after the last change is not over"""
-    cursor.execute(f'SELECT keep_pages_days, keep_pages_since <= NOW() - INTERVAL 1 DAY AS started FROM install_settings WHERE id = 1{lock}')
+    """None if pages are kept, or if the days after the last change are not over"""
+    cursor.execute(f'SELECT keep_pages_days, keep_pages_since <= NOW() - INTERVAL {WAIT_DAYS} DAY AS started FROM install_settings WHERE id = 1{lock}')
     row = cursor.fetchone()
     return row['keep_pages_days'] if row['started'] else None
 

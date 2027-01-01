@@ -159,7 +159,7 @@ def test_others_notice_nothing(admin, db, world, worker, tor):
     delete(admin)
     finish()
     other = world.other
-    assert other.get('/scrap/jobs/reused/result').json['data']['html_content']['title'] == 'Shop'
+    assert other.get('/scrap/jobs/reused/result').json['data']['title'] == 'Shop'
     assert other.get(f'/scrap/my-scraps/{world.page}/http://a.test/').status_code == 200
     assert [p['id'] for p in other.get('/scrap/my-scraps').json['data']] == [world.page]
     assert other.get(f'/cases/{world.kept_case}').json['data']['hold_by'] == '(deleted)'

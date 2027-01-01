@@ -100,6 +100,14 @@ class FingerprintModel:
             FingerprintModel.index_again(cursor, [row['session_id'] for row in cursor.fetchall()], buckets)
 
     @staticmethod
+    def values(session_id, kinds):
+        """[{kind, value}] that were found on a page"""
+        with get_db_connection() as conn, conn.cursor() as cursor:
+            cursor.execute("""SELECT f.kind, f.value FROM page_fingerprints f JOIN visible_sessions s ON s.id = f.session_id
+                              WHERE f.session_id = %s AND f.kind IN %s ORDER BY f.kind, f.value""", (session_id, tuple(kinds)))
+            return list(cursor.fetchall())
+
+    @staticmethod
     def get_capture(session_id):
         """Where, when and exactly what was received. None for sessions older than this feature."""
         with get_db_connection() as conn, conn.cursor() as cursor:

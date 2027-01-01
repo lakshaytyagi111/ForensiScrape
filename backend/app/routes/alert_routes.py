@@ -31,7 +31,7 @@ def _tor():
 
 
 def _pages_expire():
-    """In the day before old pages are deleted, so that everybody can still put theirs into a case"""
+    """In the days before old pages are deleted, so that everybody can still put theirs into a case"""
     settings = SettingsModel.get()
     start = settings['keep_pages_from']
     if start and start > time.time():

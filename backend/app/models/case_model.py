@@ -121,6 +121,14 @@ class CaseModel:
             return list(cursor.fetchall())
 
     @staticmethod
+    def using(user_id, session_id):
+        """[{id, title}] of this user's cases with an entry that uses the page"""
+        with get_db_connection() as conn, conn.cursor() as cursor:
+            cursor.execute("""SELECT DISTINCT c.id, c.title FROM case_item_pages p JOIN case_items i ON i.id = p.item_id JOIN cases c ON c.id = i.case_id
+                              WHERE p.session_id = %s AND c.user_id = %s ORDER BY c.id DESC""", (session_id, user_id))
+            return list(cursor.fetchall())
+
+    @staticmethod
     @retry_deadlocks
     def add(user_id, case_id, run_id=None, session_id=None, note=None):
         """

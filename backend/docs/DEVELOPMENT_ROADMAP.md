@@ -53,6 +53,9 @@ The larger plan, with agents and OSINT sources, is in `PLATFORM_PROPOSAL.md`. It
 | F24 | Permanent deletion by an administrator; cases on hold | COMPLETED (2026-12-31), with the pages in the frontend |
 | F25 | Request scrapes and crawls in the chat, confirmed by the user, crawls approved by an administrator; cancel a scrape | COMPLETED (2027-01-02), with the pages in the frontend |
 | F26 | Delete a user: what is private goes, saved pages stay without the name | COMPLETED (2027-01-02), with the pages in the frontend |
+| F27 | One page to save and find pages; cases, watches and chats with their own address; one menu for administrators | COMPLETED (2027-01-02) |
+| F28 | Read a saved page as text and source, all contacts, download with the hash, add a page of a colleague | COMPLETED (2027-01-02) |
+| F29 | Search one's own saved pages without the model | NOT STARTED: next |
 | F11 | AI analysis | NOT STARTED: out of scope by owner's decision |
 | F12 | Image hashing | NOT STARTED: images are not fetched, by owner's decision |
 

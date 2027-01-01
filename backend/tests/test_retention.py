@@ -27,8 +27,8 @@ def settings(admin, status=200, **changes):
 
 
 def begin(db):
-    """The day after the change is over"""
-    db.execute('UPDATE install_settings SET keep_pages_since = keep_pages_since - INTERVAL 25 HOUR')
+    """The seven days after the change are over"""
+    db.execute('UPDATE install_settings SET keep_pages_since = keep_pages_since - INTERVAL 169 HOUR')
 
 
 def switch_on(admin, db, days=30):
@@ -91,7 +91,7 @@ def test_it_says_before_how_much_it_deletes(admin, db, logs):
 
     data = settings(admin, keep_logs_days=90, keep_pages_days=365, purpose='Changed', confirm_retention=True)
     assert (data['keep_logs_days'], data['keep_pages_days'], data['purpose']) == (90, 365, 'Changed')
-    assert abs(data['keep_pages_from'] - time.time() - 86400) < 60
+    assert abs(data['keep_pages_from'] - time.time() - 7 * 86400) < 60
     assert log(db, 'settings') == ['Changed settings: keep_logs_days = 90, keep_pages_days = 365, purpose']
     begin(db)
     assert clean() == (2, 3)  # exactly what was said
@@ -117,7 +117,7 @@ def test_everybody_can_read_the_periods(admin, db, client):
     assert data['keep_logs_days'] == 90 and data['keep_pages_days'] is None and 'keep_pages_from' not in data
 
 
-def test_everybody_is_told_in_the_day_before(admin, db, client):
+def test_everybody_is_told_in_the_days_before(admin, db, client):
     def told():
         return [(a['message'], a['since']) for a in client(2).get('/alerts').json['data']['system'] if a['key'] == 'pages_expire']
     settings(admin, keep_logs_days=90, confirm_retention=True)
@@ -152,15 +152,15 @@ def test_logs_go_in_steps(admin, db, logs, monkeypatch):
 
 # ---- pages ----
 
-def test_a_page_goes_a_day_after_the_change(admin, db):
+def test_a_page_goes_a_week_after_the_change(admin, db):
     page = own(1, URL, '<p>x</p>')
     age(db, page)
     settings(admin, keep_pages_days=100, confirm_retention=True)
     assert clean() == (0, 0)
-    db.execute('UPDATE install_settings SET keep_pages_since = NOW() - INTERVAL 1435 MINUTE')
+    db.execute('UPDATE install_settings SET keep_pages_since = NOW() - INTERVAL 167 HOUR')
     assert clean() == (0, 0)
     begin(db)
-    settings(admin, keep_pages_days=200)  # every change gives a new day
+    settings(admin, keep_pages_days=200)  # every change gives a new week
     assert clean() == (0, 0)
     begin(db)
     settings(admin, keep_pages_days=None)

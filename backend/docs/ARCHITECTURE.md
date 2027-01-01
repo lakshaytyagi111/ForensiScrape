@@ -28,7 +28,18 @@ flowchart LR
    another file sent as a web page is refused after its first kilobyte, whatever its label (see "Files sent as pages").
 5. `analyser_model` parses it in a real thread, because parsing is CPU work that would block gevent.
 6. The session, its indicators, provenance and fingerprints, and `status = done` are saved in one transaction.
-7. The browser polls `GET /scrap/jobs/<id>`, then reads `/result`. `job_update` events make it poll sooner.
+7. The browser polls `GET /scrap/jobs/<id>`, then asks `/result` which page it became. `job_update` events make it poll sooner.
+
+### Reading a saved page
+
+Each of these needs the number **and** the address, so that nobody can try out numbers. They read `visible_sessions`, so a hidden page is gone.
+
+- `GET /scrap/my-scraps/<id>/<url>`: everything that was found, whether the page is among the user's own (`mine`), and their cases that use it.
+- `GET /scrap/text/…`: what a visitor reads, in lines (`utils/reading.py`), without hidden parts. `GET /scrap/source/…`: the HTML.
+- `GET /scrap/file/…`: a download as `text/plain`. If the page was saved exactly as received, it has the received bytes and their SHA-256; else it is the saved
+  copy in UTF-8.
+- `POST /scrap/add/…` puts a page of somebody else among the user's own, as a finished job with `reused = 1`. It opens no site, uses up no limit, and the answer
+  never says whose page it is.
 
 ### When something breaks
 
@@ -221,7 +232,7 @@ not checked yet. The thresholds are judgement, not measured on real sites.
 ## Agents
 
 Four agents read saved pages with a model on this computer (Ollama). Three write proposals on the admin page `/agents`; the
-investigator answers every user in a chat, `/investigator`. There, administrators can also call one of the others by name:
+investigator answers every user in a chat, `/chat`. There, administrators can also call one of the others by name:
 `@triage example.onion`. A tag calls one agent once; agents never call each other.
 
 | Agent | Proposes | An approval |
@@ -391,7 +402,7 @@ turning one on or making it shorter needs `confirm_retention`, else 409 says how
 
 - `services/retention.py` runs in the maintenance loop and reads the settings from the database each time. Logs: 5,000 entries a round. The log of
   what administrators did (`crawl_log`) is never deleted.
-- **Pages:** five a round, one transaction each, with `remove_content(expired=True)`. It starts 24 hours after the last change of the period, so
+- **Pages:** five a round, one transaction each, with `remove_content(expired=True)`. It starts 7 days after the last change of the period (`WAIT_DAYS`), and everybody sees an alert until then, so
   that a mistake can be corrected. Each transaction locks the settings first: once switching it off is answered, no further page goes.
 - **What stays:** every page that a case uses, on hold or not, also through an answer. Hidden pages too: an administrator decides about them.
 - **Expired is not removed:** there is no row in `removed_pages`, so the page can be saved again. The crawler keeps its address but forgets the hash

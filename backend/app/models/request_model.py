@@ -34,8 +34,8 @@ EXPIRED = 'This request has expired. Nothing was opened'
 OPEN = "status IN ('draft', 'waiting')"
 IS_EXPIRED = f'({OPEN} AND expires_at <= NOW())'  # a lock is held where it matters, so it cannot expire half way
 OFF = {
-    'scrape': ('Scraping from the chat is switched off here. Use the scrape page',
-               'Only administrators can scrape from the chat here. Use the scrape page'),
+    'scrape': ('Scraping from the chat is switched off here. Use the page Saved pages',
+               'Only administrators can scrape from the chat here. Use the page Saved pages'),
     'crawl': ('Crawl requests are switched off here', 'Only administrators can start a crawl here')}
 
 

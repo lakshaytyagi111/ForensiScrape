@@ -157,32 +157,7 @@ class UserModel:
                 (user_id,)
             )
             return cursor.fetchone()
-        
-            
 
-    @staticmethod
-    def get_role_name(user_id):
-        """
-        Get the role name of a user by their user ID.
-        """
-        with get_db_connection() as conn:
-            try:
-                with conn.cursor() as cursor:
-                    cursor.execute("""
-                        SELECT r.name 
-                        FROM users u
-                        JOIN roles r ON u.role_id = r.id
-                        WHERE u.id = %s
-                    """, (user_id,))
-                result = cursor.fetchone()
-                return result['name'] if result else None
-            except Exception as e:
-                print(f"Error getting role name for user {user_id}: {e}")
-                return None
-        
-                
-
-    # Update user profile from admin
     @staticmethod
     def update_user(user_id, data):
         """Update user information"""
@@ -262,20 +237,6 @@ class UserModel:
                 return user
             return None
         
-    @staticmethod
-    def get_dashboard_metadata(user_id: int) -> dict:
-        """
-        Number of saved scrapes of this user
-        """
-        with get_db_connection() as conn:
-            try:
-                with conn.cursor() as cursor:
-                    cursor.execute('SELECT COUNT(*) AS scrap_counts FROM visible_sessions WHERE user_id = %s', (user_id,))
-                    return cursor.fetchone()
-            except Exception as e:
-                print(f"[DashboardModel] Error: {e}")
-                return {'scrap_counts': 0}
-
     SETTINGS = {'theme': str, 'language': str, 'notifications_enabled': bool}
 
     @staticmethod

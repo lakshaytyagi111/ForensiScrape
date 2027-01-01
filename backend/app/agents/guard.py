@@ -20,14 +20,20 @@ def in_plain_text(text):
     return ''.join(c for c in text if c in '\n\t' or unicodedata.category(c) not in ('Cc', 'Cf', 'Co', 'Cs'))
 
 
+NEVER_SHOWN = ('script', 'style', 'noscript', 'template', 'svg', 'iframe')
+
+
+def is_hidden(tag):
+    """Does a visitor not see this tag? Says nothing about the ones around it"""
+    style = re.sub(r'\s', '', str(tag.get('style', '')).lower())
+    return tag.name in NEVER_SHOWN or tag.has_attr('hidden') or tag.get('aria-hidden') == 'true' or bool(HIDDEN_STYLE.search(style))
+
+
 def drop_hidden(soup):
-    for tag in soup.find_all(['script', 'style', 'noscript', 'template', 'svg', 'iframe']):
+    for tag in soup.find_all(NEVER_SHOWN):
         tag.decompose()
     for tag in soup.find_all(True):
-        if tag.decomposed:
-            continue
-        style = re.sub(r'\s', '', str(tag.get('style', '')).lower())
-        if tag.has_attr('hidden') or tag.get('aria-hidden') == 'true' or HIDDEN_STYLE.search(style):
+        if not tag.decomposed and is_hidden(tag):
             tag.decompose()
     return soup
 

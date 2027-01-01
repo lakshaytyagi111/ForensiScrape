@@ -57,13 +57,13 @@ def test_scrape_end_to_end(client, worker, db, tor):
     result = me.get(f'/scrap/jobs/{job_id}/result').json['data']
     db.execute('SELECT session_id FROM scrape_jobs')
     assert result['session_id'] == db.fetchone()['session_id'] and result['final_url'] == 'http://shop.test/'
-    capture = me.get(f"/scrap/my-scraps/{result['session_id']}/{result['final_url']}").json['data']['capture']
-    assert result['fetched_at'] == capture['fetched_at']
-    assert result['html_content']['title'] == 'Shop' and result['html_content']['meta_description'] == 'd'
-    assert result['html_content']['content'] == SHOP.decode()
-    assert result['crypto_addresses']['crypto_addresses'] == {'bitcoin': [BTC]}
-    assert result['mail']['regular_mails'] == ['a@b.com']
-    assert result['urls']['urls'] == [{'url': 'http://shop.test/x', 'text': 'x'}]
+    saved = me.get(f"/scrap/my-scraps/{result['session_id']}/{result['final_url']}").json['data']
+    assert result['fetched_at'] == saved['capture']['fetched_at'] and result['title'] == 'Shop'
+    assert set(result) == {'session_id', 'final_url', 'title', 'fetched_at'}  # the content is large, and has its own address
+    assert saved['session_data']['content_summary']['meta_description'] == 'd' and saved['has_source'] and 'soup_data' not in saved['session_data']
+    assert [(c['crypto_type'], c['address']) for c in saved['crypto_addresses']] == [('bitcoin', BTC)]
+    assert [e['email'] for e in saved['emails']] == ['a@b.com']
+    assert [(u['url'], u['url_text']) for u in saved['urls']] == [('http://shop.test/x', 'x')]
 
     listed = me.get('/scrap/my-scraps').json['data']
     assert listed[0]['content_summary']['title'] == 'Shop'
@@ -308,7 +308,7 @@ def test_api_keys_cannot_be_made_or_read(client, db):
     me = client()
     calls = [me.get('/api_keys'), me.delete('/api_keys/key1'), me.get('/api-key'), me.post('/api-key')]
     assert [answer.status_code for answer in calls] == [404] * 4
-    assert all('key1' not in me.get(path).text for path in ('/scrap', '/dashboard', '/profile'))
+    assert all('key1' not in me.get(path).text for path in ('/scrap', '/profile'))
     db.execute("SELECT is_revoked FROM api_keys WHERE api_key = 'key1'")
     assert db.fetchall() == [{'is_revoked': 0}]
 
@@ -362,7 +362,7 @@ def test_accounts(client, db):
     assert anonymous.post('/change_password', json=change).status_code == 200
     assert app.test_client().post('/login', json={'username': 'newuser', 'password': 'password2'}).status_code == 200
     me = client()
-    assert me.get('/dashboard').json['data']['user_data']['role'] == 'user'
+    assert me.get('/check-auth').json['user']['role'] == 'user'
 
 
 def test_gemini_key_is_never_sent_to_the_browser(client):
@@ -413,7 +413,8 @@ def test_my_scraps_pages(client, worker, db, tor):
         page = me.get(f'/scrap/my-scraps?limit=2{before}').json
         seen += [s['id'] for s in page['data']]
         before = f"&before={page['next_before']}"
-    assert seen == everything and page['next_before'] is None
+    assert seen == everything and page['next_before'] is None and page['total'] is None  # counted only for the first page
+    assert me.get('/scrap/my-scraps?limit=2').json['total'] == 5
     assert me.get('/scrap/my-scraps?limit=x').status_code == 400
     assert len(me.get('/scrap/my-scraps?limit=-5').json['data']) == 1
 
@@ -428,6 +429,7 @@ def test_my_scraps_lists_each_address_once(client, worker, db, tor):
     assert listed('?limit=9&latest=1') == [('v2', 1), ('other', 0)]
     assert listed('?limit=9') == [('v2', None), ('other', None), ('v1', None)]
     assert me.get('/scrap/my-scraps?limit=1&latest=1').json['next_before']
+    assert [me.get(f'/scrap/my-scraps?limit=1{q}').json['total'] for q in ('', '&latest=1')] == [3, 2]
 
 
 def test_links_differing_only_in_form_are_listed_once(client, worker, db, tor):
@@ -435,5 +437,6 @@ def test_links_differing_only_in_form_are_listed_once(client, worker, db, tor):
     me = client()
     job = submit(me)
     run_next(worker, db)
-    urls = me.get(f'/scrap/jobs/{job}/result').json['data']['urls']['urls']
+    page = me.get(f'/scrap/jobs/{job}/result').json['data']['session_id']
+    urls = me.get(f'/scrap/my-scraps/{page}/http://shop.test/').json['data']['urls']
     assert [u['url'] for u in urls] == ['http://shop.test/a', 'http://shop.test/a?b=1']

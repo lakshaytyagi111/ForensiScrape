@@ -587,7 +587,7 @@ def test_secrets_stay_secret(admin, anonymous, db, capsys, caplog):
     reset = admin.post('/admin/users/2/link').json['data']['token']
     answers = [anonymous.post('/setup/check', json={'token': token}), anonymous.post('/setup', json={'token': token, **NEW}),
                anonymous.post('/setup', json={'token': token, **NEW}), sign_in('anna', 'new-password').get('/profile')]
-    answers += [admin.get(path) for path in ('/admin/users', '/admin/log', '/admin/settings', '/about', '/check-auth', '/dashboard', '/profile')]
+    answers += [admin.get(path) for path in ('/admin/users', '/admin/log', '/admin/settings', '/about', '/check-auth', '/profile')]
     db.execute('SELECT password_hash FROM users')
     secrets = [token, reset, 'new-password', *(r['password_hash'] for r in db.fetchall() if r['password_hash'] != '!')]
     time.sleep(0.5)  # the request log is written later

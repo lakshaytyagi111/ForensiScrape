@@ -10,36 +10,6 @@ from flask import Blueprint, g, jsonify, request, session
 user_bp = Blueprint('user', __name__)
 
 
-@user_bp.route('/dashboard')
-@login_required
-def dashboard():
-    """User dashboard route"""
-    user_id = session.get('user_id')
-    
-    user = UserModel.get_user_by_id(user_id)
-    if not user:
-        return jsonify({'error': 'User not found'}), 404
-    
-    role = UserModel.get_role_name(user_id=user_id)
-
-    user_data = {
-        'username': user['username'],
-        'email': user['email'],
-        'role': role,
-        'dashboard_info': 'Welcome to your dashboard!'
-    }
-    dashboard_meta = UserModel.get_dashboard_metadata(user_id)
-
-    return jsonify({
-        'success': True,
-        'message': 'user dashboard',
-        'data': {
-            'user_data': user_data,
-            **dashboard_meta
-        }
-    })
-    
-
 @user_bp.route('/settings', methods=['GET'])
 @login_required
 def get_user_settings():

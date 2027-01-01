@@ -35,6 +35,12 @@ def _fit(value, limit):
     return value
 
 
+# What a user scraped, was given from an earlier scrape, or added. The crawler saves for an administrator, who did not ask for each page
+OWN_PAGES = """FROM visible_sessions v
+               WHERE ((user_id = %s AND NOT EXISTS (SELECT 1 FROM crawl_captures c WHERE c.session_id = v.id))
+                      OR id IN (SELECT session_id FROM scrape_jobs WHERE user_id = %s AND status = 'done'))"""
+
+
 class SiteModel:
 
     @staticmethod
@@ -139,6 +145,28 @@ class SiteModel:
             return {row['url'] for row in cursor.fetchall()}
 
     @staticmethod
+    def source(session_id, final_url):
+        """{html, charset, is_exact}, or None. html is None if it was not kept. is_exact: in this charset it is what was received"""
+        with get_db_connection() as conn, conn.cursor() as cursor:
+            cursor.execute("""SELECT s.soup_data, s.soup_compressed, c.charset, c.is_exact FROM visible_sessions s
+                              LEFT JOIN page_captures c ON c.session_id = s.id WHERE s.id = %s AND s.final_url = %s""", (session_id, final_url))
+            row = cursor.fetchone()
+        if not row:
+            return None
+        html = SiteModel.decompress_html(row['soup_data']) if row['soup_data'] and row['soup_compressed'] else None
+        return {'html': html, 'charset': row['charset'], 'is_exact': bool(row['is_exact'])}
+
+    @staticmethod
+    def is_in_library(user_id, session_id):
+        """May the user put this page into a case and ask about it? The same rule as agents/library.py"""
+        with get_db_connection() as conn, conn.cursor() as cursor:
+            return cursor.execute(
+                """SELECT 1 FROM visible_sessions s WHERE s.id = %s AND (s.user_id = %s
+                       OR EXISTS (SELECT 1 FROM scrape_jobs j WHERE j.session_id = s.id AND j.user_id = %s AND j.status = 'done')
+                       OR EXISTS (SELECT 1 FROM crawl_captures c JOIN crawl_pages p ON p.id = c.page_id JOIN site_users u ON u.site_id = p.site_id
+                                  WHERE c.session_id = s.id AND u.user_id = %s))""", (session_id, user_id, user_id, user_id)) > 0
+
+    @staticmethod
     def exists(session_id, final_url):
         with get_db_connection() as conn, conn.cursor() as cursor:
             cursor.execute('SELECT 1 FROM visible_sessions WHERE id = %s AND final_url = %s', (session_id, final_url))
@@ -148,15 +176,12 @@ class SiteModel:
     def list_for_user(user_id, limit=None, before=None, latest=False):
         """
         Sessions the user scraped, plus those they were given from an earlier scrape, newest
-        first. Without pages saved by the crawler. `before` is the last id of the previous page.
+        first. Without pages saved by the crawler, unless they added one. `before` is the last id of the previous page.
         latest: only the newest scrape of each address, with the number of earlier ones.
         """
         with get_db_connection() as conn, conn.cursor() as cursor:
             cursor.execute(
-                f"""SELECT {'MAX(id) AS id, COUNT(*) - 1 AS earlier' if latest else 'id'} FROM visible_sessions v
-                   WHERE (user_id = %s
-                          OR id IN (SELECT session_id FROM scrape_jobs WHERE user_id = %s AND status = 'done'))
-                     AND NOT EXISTS (SELECT 1 FROM crawl_captures c WHERE c.session_id = v.id)
+                f"""SELECT {'MAX(id) AS id, COUNT(*) - 1 AS earlier' if latest else 'id'} {OWN_PAGES}
                    {'GROUP BY final_url' if latest else ''} HAVING (%s IS NULL OR id < %s)
                    ORDER BY id DESC LIMIT %s""",
                 (user_id, user_id, before, before, limit or 2**31))
@@ -169,6 +194,13 @@ class SiteModel:
         for row in rows:
             row['content_summary'] = parse_json(row['content_summary']) or {}
         return rows
+
+    @staticmethod
+    def count_for_user(user_id, latest=False):
+        """How many rows list_for_user() has altogether"""
+        with get_db_connection() as conn, conn.cursor() as cursor:
+            cursor.execute(f"SELECT COUNT({'DISTINCT final_url' if latest else '*'}) AS n {OWN_PAGES}", (user_id, user_id))
+            return cursor.fetchone()['n']
 
 
 def parse_json(value):

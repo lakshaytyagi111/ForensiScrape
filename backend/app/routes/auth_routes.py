@@ -46,9 +46,9 @@ def _new_password_problem(password, confirm_password):
 @auth_bp.route('/login', methods=['GET', 'POST'])
 def login():
     """Handle user login"""
-    # If user is already logged in, redirect to dashboard
+    # If user is already logged in, redirect to the saved pages
     if load_user():
-        return jsonify({'success': True, 'redirect': '/dashboard'}), 200
+        return jsonify({'success': True, 'redirect': '/pages'}), 200
     
     if request.method == 'POST':
         username = _get_req_val('username')
@@ -75,7 +75,7 @@ def login():
             session['role'] = user['role_name']
             
             # Redirect based on role
-            redirect_to = '/admin' if user['role_name'] == 'admin' else '/dashboard'
+            redirect_to = '/admin' if user['role_name'] == 'admin' else '/pages'
             return jsonify({'success': True, 'redirect': redirect_to}), 200
         else:
             account_failures.add_failure(account)
@@ -86,9 +86,9 @@ def login():
 @auth_bp.route('/register', methods=['GET', 'POST'])
 def register():
     """Handle user registration"""
-    # If user is already logged in, redirect to dashboard
+    # If user is already logged in, redirect to the saved pages
     if load_user():
-        return jsonify({'success': True, 'redirect': '/dashboard'}), 200
+        return jsonify({'success': True, 'redirect': '/pages'}), 200
     
     if request.method == 'POST':
         if not SettingsModel.get()['registration_open']:
@@ -230,7 +230,7 @@ def change_password():
         version = UserModel.change_password(user['id'], user['session_version'], new_password)
         if version is not None:
             session['version'] = version
-            return jsonify({'success': True, 'message': 'Password changed successfully', 'redirect': '/dashboard'}), 200
+            return jsonify({'success': True, 'message': 'Password changed successfully', 'redirect': '/pages'}), 200
         else:
             return jsonify({'success': False, 'errors': ['Your account was changed meanwhile. Log in again']}), 409
 

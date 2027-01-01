@@ -1,7 +1,7 @@
 import secrets
 
 from app.config import Config
-from app.db_pool import get_db_connection, transaction
+from app.db_pool import get_db_connection, retry_deadlocks, transaction
 from app.errors import QueueFull
 from app.models.limit_model import LimitModel
 from app.models.removal_model import RemovalModel
@@ -63,6 +63,28 @@ class JobModel:
                VALUES (%s, %s, %s, %s, %s, %s, 'Waiting to start', NOW(), NOW(), NOW())""",
             (job_id, user_id, api_key_id, url, digest, bool(force_refresh)))
         return job_id
+
+    @staticmethod
+    @retry_deadlocks
+    def add_saved(user_id, session_id, url):
+        """
+        Give the user a page that somebody else saved, as if their own scrape had found it. Nothing is opened, and it uses up no
+        limit. False if there is no such page. They must know its address, so that nobody can try out numbers.
+        """
+        with transaction() as conn, conn.cursor() as cursor:
+            require_active(cursor, user_id)
+            # Hiding and deleting the page wait, or are found here
+            if RemovalModel.any_removed(cursor, [session_id], lock=True):
+                return False
+            if not cursor.execute('SELECT 1 FROM visible_sessions WHERE id = %s AND final_url = %s', (session_id, url)):
+                return False
+            if cursor.execute("SELECT 1 FROM scrape_jobs WHERE user_id = %s AND session_id = %s AND status = 'done' LIMIT 1", (user_id, session_id)):
+                return True
+            cursor.execute(
+                """INSERT INTO scrape_jobs (id, user_id, url, url_hash, status, message, session_id, reused, counted, run_after, created_at, updated_at)
+                   VALUES (%s, %s, %s, %s, 'done', 'Added from a saved page', %s, 1, 0, NOW(), NOW(), NOW())""",
+                (secrets.token_hex(16), user_id, url, url_hash(url), session_id))
+            return True
 
     @staticmethod
     def find_active(cursor, user_id, url):

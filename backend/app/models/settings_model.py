@@ -14,6 +14,7 @@ SETTINGS = {'registration_open': bool, 'operator_name': 200, 'operator_contact':
             'chat_scrape': WHO_MAY, 'chat_crawl': WHO_MAY, 'chat_crawl_pages': (1, 10000),
             'keep_logs_days': (7, 3650), 'keep_pages_days': (30, 36500)}
 KEEP = ('keep_logs_days', 'keep_pages_days')  # NULL: nothing is deleted by itself. services/retention.py does it
+WAIT_DAYS = 7  # from a change of keep_pages_days to the first deletion, so that everybody can put pages into a case
 # Limits per user: (lowest, highest). They are defaults; limit_model.py has the exceptions and the checks
 LIMITS = {'scrapes_per_hour': (0, 10000), 'scrapes_per_day': (0, 100000), 'active_scrapes': (0, 1000), 'questions_per_day': (0, 100000)}
 UNLIMITED = 'unlimited'  # in the API; NULL in the database
@@ -97,7 +98,7 @@ class SettingsModel:
         if SettingsModel._cached is None or time.monotonic() > SettingsModel._until:
             changes = SettingsModel._changes
             with get_db_connection() as conn, conn.cursor() as cursor:
-                cursor.execute('SELECT *, UNIX_TIMESTAMP(keep_pages_since + INTERVAL 1 DAY) AS keep_pages_from FROM install_settings WHERE id = 1')
+                cursor.execute(f'SELECT *, UNIX_TIMESTAMP(keep_pages_since + INTERVAL {WAIT_DAYS} DAY) AS keep_pages_from FROM install_settings WHERE id = 1')
                 row = SettingsModel._clean(cursor.fetchone())
             if changes != SettingsModel._changes:
                 return row  # changed while we were reading: this may be the old state, so do not keep it

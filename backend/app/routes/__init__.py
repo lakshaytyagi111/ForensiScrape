@@ -42,7 +42,7 @@ def init_routes(app):
     def index():
         try:
             if load_user():
-                return json_response({'redirect': '/dashboard'}, message='authenticated')
+                return json_response({'redirect': '/pages'}, message='authenticated')
         except:
             pass
 
