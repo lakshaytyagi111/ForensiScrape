@@ -1,13 +1,15 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import AddressWarning from '../components/AddressWarning'
 import AppLink from '../components/AppLink'
-import CopyButton from '../components/CopyButton'
 import FirstSteps from '../components/FirstSteps'
 import LimitUsage from '../components/LimitUsage'
 import LoadFailed from '../components/LoadFailed'
+import PageRow from '../components/PageRow'
 import SaveToCase from '../components/SaveToCase'
+import SearchResults from '../components/SearchResults'
 import TextField from '../components/TextField'
 import { Button } from '../components/ui/button'
+import { useAddressQuery } from '../hooks/useAddressQuery'
 import { useLoad } from '../hooks/useLoad'
 import { useNewQuery } from '../hooks/useNewQuery'
 import { useScrapeJob } from '../hooks/useScrapeJob'
@@ -16,10 +18,17 @@ import api from '../services/api'
 import { SCRAPE_LIMITS } from '../services/limits'
 import { timeText } from '../services/time'
 import type { ScrapSession } from '../services/types'
-import { cleanTitle, hostOf } from '../services/utils'
 
-/** Save a page, and find it again */
+/** Save a page, and find it again. ?q= searches, ?site= shows the pages of one site */
 export default function Pages({ isAdmin }: { isAdmin: boolean }) {
+  const query = useAddressQuery()
+  const [q, site] = [query.get('q')?.trim(), query.get('site')?.trim()]
+  if (q) return <SearchResults key={`q${q}`} q={q} />
+  if (site) return <SearchResults key={`s${site}`} site={site} />
+  return <AllPages isAdmin={isAdmin} />
+}
+
+function AllPages({ isAdmin }: { isAdmin: boolean }) {
   const job = useScrapeJob()
   const [total, setTotal] = useState<number | null>(null)
   return (
@@ -179,25 +188,13 @@ function List({ newest, onTotal }: { newest: number | null; onTotal: (total: num
 const count = (n: number | undefined, one: string, many: string) => (n ? `${n.toLocaleString()} ${n === 1 ? one : many}` : null)
 
 function Row({ row }: { row: ScrapSession }) {
-  const { title, final_url: url, total_crypto_addresses, total_regular_emails } = row.content_summary
-  const facts = [
-    `Saved ${timeText(row.created_at)}`,
-    row.earlier ? `${row.earlier.toLocaleString()} earlier` : null,
-    count(total_crypto_addresses, 'wallet', 'wallets'),
-    count(total_regular_emails, 'e-mail address', 'e-mail addresses'),
-  ]
-  const name = cleanTitle(title) || 'Page without a title'
+  const { title, final_url, total_crypto_addresses, total_regular_emails } = row.content_summary
   return (
-    <li className="flex flex-wrap items-center gap-x-4 gap-y-2 p-4">
-      <div className="min-w-0 basis-full text-sm sm:flex-1 sm:basis-0">
-        {url
-          ? <AppLink className="line-clamp-2 font-medium [overflow-wrap:anywhere] hover:underline" href={`/pages/${row.id}/${encodeURIComponent(url)}`}>{name}</AppLink>
-          : <span className="line-clamp-2 font-medium [overflow-wrap:anywhere]">{name}</span>}
-        <p className="break-all text-muted-foreground">{hostOf(url)}</p>
-        <p className="text-xs text-muted-foreground">{facts.filter(Boolean).join(' · ')}</p>
-      </div>
-      <SaveToCase item={{ session_id: row.id }} />
-      {url && <CopyButton value={url} label="Copy address" />}
-    </li>
+    <PageRow id={row.id} url={final_url} title={title} facts={[
+      `Saved ${timeText(row.created_at)}`,
+      row.earlier ? `${row.earlier.toLocaleString()} earlier` : null,
+      count(total_crypto_addresses, 'wallet', 'wallets'),
+      count(total_regular_emails, 'e-mail address', 'e-mail addresses'),
+    ]} />
   )
 }

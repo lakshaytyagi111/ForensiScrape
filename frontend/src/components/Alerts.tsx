@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Bell, X } from 'lucide-react'
 import type { useAlerts } from '../hooks/useAlerts'
-import { countOf, markFailuresSeen, refreshAlerts, type Alerts } from '../services/alerts'
+import { countOf, decisions, markFailuresSeen, refreshAlerts, type Alerts } from '../services/alerts'
 import AppLink from './AppLink'
 import CopyButton from './CopyButton'
 import LoadFailed from './LoadFailed'
@@ -9,6 +9,7 @@ import { Button } from './ui/button'
 
 type State = ReturnType<typeof useAlerts>
 
+const many = (n: number, one: string, more: string) => `${n.toLocaleString()} ${n === 1 ? one : more}`
 const time = (seconds: number) => new Date(seconds * 1000).toLocaleString()
 
 const begin = ({ key, since }: Alerts['system'][number]) => since !== null && `${key === 'pages_expire' ? 'from' : 'since'} ${time(since)}`
@@ -37,9 +38,7 @@ const PROBLEM = 'border-b bg-amber-50 px-4 py-2 text-amber-950 dark:bg-amber-950
 function ProblemLink({ of }: { of: string }) {
   if (of === 'tor_down') return <AppLink className="underline" href="/docs/using/alerts">What this means</AppLink>
   if (of === 'pages_expire') return <AppLink className="underline" href="/pages">Open your pages</AppLink>
-  if (of === 'blocklist_missing') return <AppLink className="underline" href="/admin/crawler">Open the crawler page to load it</AppLink>
-  if (of === 'pages_reported') return <AppLink className="underline" href="/admin/pages">Open hidden pages</AppLink>
-  if (of === 'crawl_requests') return <AppLink className="underline" href="/admin/crawler/requests">Open the crawl requests</AppLink>
+  if (of === 'blocklist_missing') return <AppLink className="underline" href="/admin/settings">Open the settings to load it</AppLink>
   if (of === 'crawler_paused') return <AppLink className="underline" href="/admin/crawler">Open the crawler</AppLink>
   if (of === 'agents') return <AppLink className="underline" href="/admin/agents">Open the agents</AppLink>
   return null
@@ -119,6 +118,15 @@ export function AlertBell({ alerts, error, unreachable }: State) {
                   {problem.since !== null && <span className="block text-xs text-muted-foreground">{begin(problem)}</span>}
                 </p>
               ))}
+            </section>
+          )}
+
+          {alerts?.to_decide && decisions(alerts) > 0 && (
+            <section className="space-y-2">
+              <h3 className="font-medium">Waits for your decision</h3>
+              {alerts.to_decide.requests > 0 && <p><AppLink className="underline" href="/admin/crawler/requests">{many(alerts.to_decide.requests, 'crawl request', 'crawl requests')}</AppLink></p>}
+              {alerts.to_decide.pages > 0 && <p><AppLink className="underline" href="/admin/pages">{many(alerts.to_decide.pages, 'reported page', 'reported pages')}</AppLink></p>}
+              {alerts.to_decide.proposals > 0 && <p><AppLink className="underline" href="/admin/agents">{many(alerts.to_decide.proposals, 'proposal of an agent', 'proposals of agents')}</AppLink></p>}
             </section>
           )}
 

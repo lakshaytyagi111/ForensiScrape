@@ -187,7 +187,7 @@ export default function App() {
 
       {isAuthenticated && (
         <aside className="w-64 hidden lg:block">
-          <Sidebar path={path} user={user} newResults={alerts.alerts?.watches ?? 0} onLoggedOut={loggedOut} />
+          <Sidebar path={path} user={user} alerts={alerts.alerts} onLoggedOut={loggedOut} />
         </aside>
       )}
 

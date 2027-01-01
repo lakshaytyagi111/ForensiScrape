@@ -4,13 +4,32 @@
 
 An administrator finds these under **Settings** in the menu. They work at once.
 
+### The abuse list
+
+**Load the list from Ahmia** downloads it through Tor. Load it again now and then. If you have a list of your own, or Ahmia cannot be reached, open
+**Upload a list of your own** and choose a text file:
+
+- one MD5 hash of an onion address per line, as Ahmia publishes it, at most 400,000 lines. Never upload readable addresses: such a file is refused;
+- it replaces the file uploaded before, not the list from Ahmia. Both are used together;
+- **Remove the uploaded list** takes it away again. Entries that Ahmia lists too stay blocked, and pages hidden because of it stay hidden. If no other
+  list is loaded, no onion site is opened until you load one, unless you changed that below.
+
+Saved pages of sites on a new list are [hidden](hidden-pages.md) at once.
+
+### Stop terms
+
+One per line. The crawler blocks a site with one of them in a title or heading and does not save the page. A scrape of a user is only not saved. **The terms at the
+start are English only**: add those of the languages you work with.
+
+### The other settings
+
 | Name | Meaning |
 |---|---|
 | Operator, Contact | Who runs this installation and how to reach them. Needed before you add users or open registration |
 | Contact for abuse reports, Purpose | Optional |
 | People can create an account themselves | Off at first. See [Users](users.md) |
-| Open onion sites only when the abuse list is loaded | On. If you switch it off and no list is loaded, known abuse sites are not blocked. A loaded [list](crawler.md) is always used |
-| Use the stop terms for scrapes of users too | On. A page with a [stop term](crawler.md) in its title, description or headings is not saved. The site is not blocked |
+| Open onion sites only when the abuse list is loaded | On. If you switch it off and no list is loaded, known abuse sites are not blocked. A loaded list is always used |
+| Use the stop terms for scrapes of users too | On. A page with a stop term in its title, description or headings is not saved. The site is not blocked |
 | Allow comparing forum accounts | Whether `@linking` of the [agents](agents.md) works. Off in a new installation; one that already used forum maps keeps it on. It processes personal data, so check your law first |
 | Who may scrape from the chat, who may ask for a crawl | Everyone. Can be kept to administrators or switched off. A crawl that a user asks for always waits for your [approval](crawler.md) |
 | Most pages in a crawl request of a user | 50. Administrators are not bound by it |

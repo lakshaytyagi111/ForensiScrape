@@ -13,6 +13,7 @@ import { Card, CardContent } from '../components/ui/card'
 import WatchButton from '../components/WatchButton'
 import { useLoad } from '../hooks/useLoad'
 import api, { ApiError } from '../services/api'
+import { CONTACTS } from '../services/contacts'
 import { timeText } from '../services/time'
 import type { ContentSummary } from '../services/types'
 import { cleanTitle, hostOf } from '../services/utils'
@@ -81,7 +82,7 @@ function Loaded({ id, url }: { id: string; url: string }) {
     <div className="space-y-6">
       <div className="space-y-2 text-sm">
         <h1 className="text-2xl font-semibold [overflow-wrap:anywhere]">{cleanTitle(page.content_summary?.title) || 'Page without a title'}</h1>
-        <p className="text-muted-foreground">Page {page.id} · <span className="break-all">{host}</span></p>
+        <p className="text-muted-foreground">Page {page.id} · <AppLink className="break-all underline" title="Your pages of this site" href={`/pages?site=${encodeURIComponent(host.replace(/:\d+$/, ''))}`}>{host}</AppLink></p>
         <div className="flex flex-wrap items-center gap-3">
           <span className="min-w-0 break-all">{page.final_url}</span>
           <CopyButton value={page.final_url} label="Copy address" />
@@ -177,10 +178,6 @@ function AddPage({ id, url, onAdded }: { id: number; url: string; onAdded: () =>
   )
 }
 
-const CONTACTS: [string, string][] = [
-  ['pgp', 'PGP keys'], ['telegram', 'Telegram'], ['jabber', 'Jabber'], ['session', 'Session'], ['tox', 'Tox'], ['analytics', 'Analytics accounts'],
-  ['own_onion', 'Onion addresses that the page gives as its own'], ['leak', 'Possible leaks'], ['software', 'Software'],
-]
 const NOT_WATCHED = ['leak', 'software']
 
 function Found({ data }: { data: SavedPage }) {
@@ -204,6 +201,7 @@ function Found({ data }: { data: SavedPage }) {
             {shown => shown.map((entry, i) => (
               <Entry key={i} label={entry.label} value={entry.value}>
                 <CopyButton value={entry.value} />
+                <Button size="sm" variant="outline" asChild><AppLink href={`/pages?q=${encodeURIComponent(entry.value.slice(0, 200))}`}>Find in your pages</AppLink></Button>
                 {!NOT_WATCHED.includes(key) && <WatchButton kind="value" value={entry.value} />}
               </Entry>
             ))}

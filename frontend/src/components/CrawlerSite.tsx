@@ -212,7 +212,7 @@ function Links({ title, sites }: { title: string; sites: LinkedSite[] }) {
       <ul className="max-h-40 overflow-y-auto space-y-1">
         {sites.map(site => (
           <li key={site.id} className="break-all">
-            {site.title || site.host} <span className="text-xs text-muted-foreground">({site.status}) {site.title && site.host}</span>
+            <AppLink className="underline" href={`/admin/crawler?site=${encodeURIComponent(site.host)}`}>{site.title || site.host}</AppLink> <span className="text-xs text-muted-foreground">({site.status}) {site.title && site.host}</span>
           </li>
         ))}
       </ul>

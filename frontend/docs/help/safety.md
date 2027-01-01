@@ -2,7 +2,7 @@
 
 Read this before you open unknown sites.
 
-- **Load the abuse list first**, on the **Crawler** page. No list is complete, so stay careful.
+- **Load the abuse list first**, under **Settings**. No list is complete, so stay careful.
 - **If you come across abuse material, stop.** Do not open it again, copy it or pass it on. Press **Report this page**, which
   [hides it](../using/results.md) for everybody. An administrator can block the site in the crawler, which hides all its pages. Report the
   address to the hotline or police in your country. [INHOPE](https://www.inhope.org) lists hotlines.

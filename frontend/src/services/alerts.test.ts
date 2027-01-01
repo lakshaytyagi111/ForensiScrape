@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { countOf, followAlerts, markFailuresSeen, refreshAlerts, type Alerts } from './alerts'
 import { ApiError } from './api'
 
-const NONE: Alerts = { system: [], jobs: [], job_count: 0, watches: 0, requests: [] }
+const NONE: Alerts = { system: [], jobs: [], job_count: 0, watches: 0, requests: [], to_decide: null }
 const fetch = vi.fn()
 const onAlerts = vi.fn()
 const onError = vi.fn()
@@ -96,5 +96,6 @@ it('drops an answer that is older than the last change', async () => {
 
 it('counts everything, also failures that are not in the list', () => {
   expect(countOf(null)).toBe(0)
-  expect(countOf({ system: [{ key: 'tor_down', message: '', since: 1 }], jobs: [], job_count: 25, watches: 2, requests: [{ id: 1, chat_id: 1, host: 'a.test', status: 'declined' }] })).toBe(29)
+  expect(countOf({ system: [{ key: 'tor_down', message: '', since: 1 }], jobs: [], job_count: 25, watches: 2, requests: [{ id: 1, chat_id: 1, host: 'a.test', status: 'declined' }], to_decide: null })).toBe(29)
+  expect(countOf({ ...NONE, to_decide: { requests: 1, pages: 2, proposals: 3 } })).toBe(6)
 })

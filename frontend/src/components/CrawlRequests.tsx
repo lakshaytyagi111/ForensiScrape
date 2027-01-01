@@ -120,7 +120,7 @@ function Row({ request, crawlerOn, onDone }: { request: Waiting; crawlerOn: bool
         {pages(request.max_pages)}, {links(request.max_depth)} · {time(request.confirmed_at)} · expires {time(request.expires_at)}
       </p>
       {approved && <p>This site is approved already. Its settings stay, and the numbers of the request are not used.</p>}
-      {closed && <p>This site is {request.site_status}. To approve the request, change that on the <AppLink className="underline" href={`/admin/crawler?status=${request.site_status}&q=${encodeURIComponent(host)}`}>Crawler page</AppLink> first.</p>}
+      {closed && <p>This site is {request.site_status}. To approve the request, change that on the <AppLink className="underline" href={`/admin/crawler?site=${encodeURIComponent(host)}`}>Crawler page</AppLink> first.</p>}
       <form ref={form} onSubmit={e => e.preventDefault()} className="space-y-3">
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-4">
           {!approved && <>

@@ -31,7 +31,7 @@ On Linux it is `.venv/bin/python -m app.make_admin --link admin`.
 
 ## 3. Load the abuse list
 
-Open **Crawler** and press **Load the list from Ahmia**. It holds hashes of onion sites known for abuse material, which are then
+Open **Settings** and press **Load the list from Ahmia**. It holds hashes of onion sites known for abuse material, which are then
 never opened. **Until you load it, no onion site is opened**, so do this before you save your first page. **Saved pages** reminds you under *First steps*. Load it again now and then to update it.
 
 ## 4. Save your first page

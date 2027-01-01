@@ -27,6 +27,16 @@ The list shows the newest copy of each address, with the number of earlier ones.
 
 If the operator lets old pages be [deleted](../admin/settings.md), a line above the list says after how many days. Pages in a case always stay.
 
+## Search
+
+Enter something in the field at the top, on any page: a word of a title, a part of an address, a wallet or contact, or the number of a page.
+
+- **Titles, addresses, and the wallets and contacts found on your pages are searched, not their text.** A word can be on a page although it is missing in the results.
+  The [chat](chat.md) can search the text.
+- Only your own saved pages are searched, and the crawled pages of sites that were approved for you. At most the newest 5,000.
+- **Find in your pages** beside a wallet or contact shows where else you saw it. The name of the site at the top of a saved page lists all your pages of this
+  site, also those from the crawler.
+
 ## Limits
 
 An administrator decides how much each user may scrape. Unless they changed it, you can start **60 scrapes an hour and 300 a day**, and

@@ -6,7 +6,7 @@ when it was fetched: your local time, and UTC in brackets.
 ## Found on this page
 
 Wallets, e-mail addresses, PGP keys, Telegram and other contacts, analytics accounts, possible leaks and software. Rules found them: they show that
-something is on the page, not whom it belongs to. **Watch** tells you when a new page has the same value, see [watches](cases.md).
+something is on the page, not whom it belongs to. **Find in your pages** shows where else you saw a value, and **Watch** tells you when a new page has it, see [watches](cases.md).
 
 ## The page
 

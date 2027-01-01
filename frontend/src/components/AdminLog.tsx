@@ -13,8 +13,9 @@ const AREAS: Record<string, string> = { users: 'Users', settings: 'Settings', cr
 const getPart = async (area: string, before?: number): Promise<Part> =>
   (await api.get(`/api/admin/log?area=${area}${before ? `&before=${before}` : ''}`)).data
 
+/** ?area=crawler shows that part */
 export default function AdminLog() {
-  const [area, setArea] = useState('')
+  const [area, setArea] = useState(() => Object.keys(AREAS).find(key => key === new URLSearchParams(window.location.search).get('area')) ?? '')
   return (
     <Card>
       <CardContent className="space-y-4 p-5 text-sm">

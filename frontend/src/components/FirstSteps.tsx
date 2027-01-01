@@ -30,7 +30,7 @@ function ForAdmin({ hasPages }: { hasPages: boolean }) {
           Load the abuse list. {list.loaded ? <Done /> : (
             <>
               {list.required ? 'Until then, onion sites are not opened.' : 'Until then, known abuse sites are not blocked.'}{' '}
-              <AppLink className="underline" href="/admin/crawler">Open the crawler page</AppLink>
+              <AppLink className="underline" href="/admin/settings">Open the settings</AppLink>
             </>
           )}
         </li>

@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react'
 import { Bell, BookOpen, Bot, Bug, Database, EyeOff, Folder, LogOut, MessageSquare, Radar, ScrollText, Settings, ShieldCheck, Users } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import type { Alerts } from '@/services/alerts'
 import api from '@/services/api'
 import { ADMIN_PAGES, type AdminPage } from '@/services/routes'
 import type { UserInfo } from '@/services/types'
@@ -21,14 +22,15 @@ const ADMIN_ICONS: Record<AdminPage, ReactNode> = {
 type Props = {
   path: string
   user: UserInfo | null
-  /** Results of watches that were not seen yet */
-  newResults: number
+  alerts: Alerts | null
   onLoggedOut: () => void
 }
 
-export default function Sidebar({ path, user, newResults, onLoggedOut }: Props) {
+export default function Sidebar({ path, user, alerts, onLoggedOut }: Props) {
   const [failed, setFailed] = useState(false)
   const name = user?.username || 'User'
+  const results = alerts?.watches ?? 0
+  const waiting: Partial<Record<AdminPage, number>> = { crawler: alerts?.to_decide?.requests, agents: alerts?.to_decide?.proposals, pages: alerts?.to_decide?.pages }
 
   const logout = async () => {
     if (!confirmLeaving()) return // ask before the session ends, not after
@@ -71,14 +73,14 @@ export default function Sidebar({ path, user, newResults, onLoggedOut }: Props) 
       <nav aria-label="Main" className="flex-1 space-y-1 overflow-y-auto px-2 pb-3">
         {link('/pages', <Database className={ICON} />, 'Saved pages')}
         {link('/cases', <Folder className={ICON} />, 'Cases')}
-        {link('/watches', <Bell className={ICON} />, <>Watches{newResults > 0 && ` (${newResults} new)`}</>)}
+        {link('/watches', <Bell className={ICON} />, <>Watches{results > 0 && ` (${results} new)`}</>)}
         {link('/chat', <MessageSquare className={ICON} />, 'Chat')}
 
         {/* The server checks the role again on every request */}
         {user?.role === 'admin' && (
           <div role="group" aria-labelledby="menu-admin" className="space-y-1 pt-3">
             <p id="menu-admin" className="px-3 pb-1 text-xs font-medium text-muted-foreground">Administration</p>
-            {(Object.keys(ADMIN_PAGES) as AdminPage[]).map(page => <div key={page}>{link(`/admin/${page}`, ADMIN_ICONS[page], ADMIN_PAGES[page])}</div>)}
+            {(Object.keys(ADMIN_PAGES) as AdminPage[]).map(page => <div key={page}>{link(`/admin/${page}`, ADMIN_ICONS[page], <>{ADMIN_PAGES[page]}{waiting[page] ? <> ({waiting[page]}<span className="sr-only"> to decide</span>)</> : null}</>)}</div>)}
           </div>
         )}
 

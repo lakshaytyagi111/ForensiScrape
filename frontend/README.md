@@ -30,6 +30,7 @@ npm test                         # unit tests
 - `src/services/setupToken.ts`: the token of a setup link. Never store, log or send it in an address.
 - `src/pages/Admin.tsx`: the area for administrators, one component for each page of the menu.
 - `src/pages/Page.tsx`, `src/components/PageContent.tsx`: one saved page. Its text and source are shown as plain text, never as HTML.
+- `src/components/SearchField.tsx`, `SearchResults.tsx`: the search in the header, `/pages?q=` and `/pages?site=`.
 - `src/services/time.ts`: `timeText()` shows every time that somebody may compare, in local time and UTC.
 - `src/services/removedPages.ts`: hidden pages and their deletion. A person types the number of pages; never fill it in or send it again
   by itself. Never show an administrator the title, address or content of a hidden page.

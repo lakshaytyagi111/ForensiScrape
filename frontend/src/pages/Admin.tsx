@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import AbuseSettings from '../components/AbuseSettings'
 import AdminCases from '../components/AdminCases'
 import AdminLog from '../components/AdminLog'
 import AppLink from '../components/AppLink'
@@ -24,7 +25,7 @@ export default function Admin({ path, user }: { path: string; user: UserInfo }) 
     users: <Users self={user.id} />,
     pages: <HiddenPages />,
     holds: <AdminCases />,
-    settings: <InstallSettings />,
+    settings: <><AbuseSettings /><InstallSettings /></>,
     log: <AdminLog />,
   }
   const hasHeading = name === 'agents' || (name === 'crawler' && !requests)

@@ -1,13 +1,13 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
 import { Play, Square } from 'lucide-react'
 import { useLoad } from '../hooks/useLoad'
+import { useNewQuery } from '../hooks/useNewQuery'
 import api, { ApiError } from '../services/api'
 import { Card, CardContent } from '../components/ui/card'
 import { Button } from '../components/ui/button'
 import { Input } from '../components/ui/input'
 import ErrorPage from './ErrorPage'
-import AbuseList, { type ListState } from '../components/AbuseList'
 import CrawlerSite from '../components/CrawlerSite'
 import AppLink from '../components/AppLink'
 import LoadFailed from '../components/LoadFailed'
@@ -19,7 +19,6 @@ type Settings = {
   active_to: number | null
   max_requests_per_day: number
   requests_today: number
-  stop_terms: string
   server_time: string
 }
 type Overview = {
@@ -29,8 +28,6 @@ type Overview = {
   active: string[]
   next_request_at: number | null
   tor_connected: boolean
-  blocklist: ListState
-  log: { at: number; who: string; action: string }[]
 }
 type Status = 'discovered' | 'approved' | 'paused' | 'blocked'
 type Site = {
@@ -59,16 +56,14 @@ const STATES: Record<State, { label: string; color: string }> = {
 }
 const TABS: Status[] = ['discovered', 'approved', 'paused', 'blocked']
 const getOverview = async (): Promise<Overview> => (await api.get('/api/admin/crawler')).data
-/** ?status=paused&q=host opens the list there */
-const query = () => new URLSearchParams(window.location.search)
 const field = 'w-full rounded-md border border-input bg-background px-3 py-2 text-sm'
 const time = (seconds: number) => new Date(seconds * 1000).toLocaleString()
 
 export default function Crawler() {
   const { data: overview, error: failure, reload: reloadOverview } = useLoad(getOverview, 4000)
   const [error, setError] = useState<string | null>(null)
-  const [tab, setTab] = useState<Status>(() => TABS.find(status => status === query().get('status')) ?? 'approved')
-  const [search, setSearch] = useState(() => query().get('q') ?? '')
+  const [tab, setTab] = useState<Status>('approved')
+  const [search, setSearch] = useState('')
   const [offset, setOffset] = useState(0)
   const [selected, setSelected] = useState<number[]>([])
   const [open, setOpen] = useState<number | null>(null)
@@ -91,6 +86,24 @@ export default function Crawler() {
     setOpen(null)
     setError(null)
   }
+
+  /** ?site=HOST: a link to one site, whatever its status is */
+  const openSite = async (host: string) => {
+    try {
+      const { id, status } = (await api.get(`/api/admin/crawler/find?host=${encodeURIComponent(host)}`)).data
+      show(status, 0, host)
+      setOpen(id)
+    } catch (e) {
+      setError(`${host}: ${(e as Error).message}`)
+    }
+  }
+  useNewQuery('site', openSite)
+  const first = useRef(openSite)
+  useEffect(() => {
+    const host = new URLSearchParams(window.location.search).get('site')
+    const timer = host ? setTimeout(() => first.current(host), 0) : undefined
+    return () => clearTimeout(timer)
+  }, [])
 
   /** Runs a change and reloads. Returns its result, or null after an error. */
   const act = async <T,>(change: () => Promise<T>): Promise<T | null> => {
@@ -132,13 +145,13 @@ export default function Crawler() {
       <div>
         <h1 className="text-2xl font-semibold">Crawler</h1>
         <p className="text-sm text-muted-foreground mt-1">
-          Visits only approved sites, one request at a time per site, through Tor. New onion sites it finds wait here for review.
+          Visits only approved sites, one request at a time per site, through Tor. New onion sites it finds wait here for review. The abuse list and the stop
+          terms are in the <AppLink className="underline" href="/admin/settings">settings</AppLink>, and who changed what is in the <AppLink className="underline" href="/admin/log?area=crawler">log</AppLink>.
         </p>
       </div>
       {error && <p role="alert" className="text-sm text-danger">{error}</p>}
       {failure !== null && <LoadFailed what="the current state" error={failure} onRetry={reloadOverview} />}
 
-      <AbuseList list={overview.blocklist} onLoad={() => act(() => api.post('/api/admin/crawler/blocklist'))} onChanged={reloadOverview} />
       <Card>
         <CardContent className="p-5 flex flex-wrap items-center gap-x-8 gap-y-3 text-sm">
           <div className="flex items-center gap-2 font-medium">
@@ -229,18 +242,6 @@ export default function Crawler() {
           </div>
         </CardContent>
       </Card>
-
-      <Card>
-        <CardContent className="p-5 space-y-1 text-sm">
-          <h2 className="text-lg font-semibold mb-2">Activity</h2>
-          {overview.log.length === 0 && <p className="italic text-muted-foreground">Nothing yet.</p>}
-          {overview.log.map((entry, i) => (
-            <p key={i} className="break-all">
-              <span className="text-muted-foreground">{time(entry.at)} · {entry.who} ·</span> {entry.action}
-            </p>
-          ))}
-        </CardContent>
-      </Card>
     </div>
   )
 }
@@ -294,7 +295,6 @@ function SettingsForm({ settings, onSave }: { settings: Settings; onSave: (s: Pa
     from: settings.active_from?.toString() ?? '',
     to: settings.active_to?.toString() ?? '',
     limit: String(settings.max_requests_per_day),
-    terms: settings.stop_terms,
   })
   const [saved, setSaved] = useState(false)
   const change = (part: Partial<typeof draft>) => {
@@ -315,7 +315,6 @@ function SettingsForm({ settings, onSave }: { settings: Settings; onSave: (s: Pa
       active_from: hour(draft.from),
       active_to: hour(draft.to),
       max_requests_per_day: Number(draft.limit),
-      stop_terms: draft.terms,
     })))
   }
 
@@ -336,13 +335,6 @@ function SettingsForm({ settings, onSave }: { settings: Settings; onSave: (s: Pa
             </Field>
           </div>
           <p className="text-xs text-muted-foreground">Server time is now {settings.server_time}.</p>
-          <Field label="Stop terms, one per line. A site with one in a title or heading is blocked, and the page is not saved.">
-            <textarea className={field} rows={3} value={draft.terms} onChange={e => change({ terms: e.target.value })} />
-          </Field>
-          <p className="text-xs text-muted-foreground">
-            The terms at the start are English only: add those of other languages. They apply to scrapes of users too, unless that is switched off
-            in the <AppLink className="underline" href="/admin/settings">settings</AppLink>. There only the page is not saved, and the site is not blocked.
-          </p>
           <Button type="submit" variant="secondary">Save</Button>
           {saved && <span className="ml-3 text-sm">Saved</span>}
         </form>

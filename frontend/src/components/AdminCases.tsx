@@ -4,6 +4,7 @@ import ErrorPage from '../pages/ErrorPage'
 import api, { ApiError } from '../services/api'
 import ConfirmDialog from './ConfirmDialog'
 import LoadFailed from './LoadFailed'
+import TextField from './TextField'
 import { Button } from './ui/button'
 import { Card, CardContent } from './ui/card'
 
@@ -16,8 +17,10 @@ const time = (seconds: number) => new Date(seconds * 1000).toLocaleString()
 export default function AdminCases() {
   const [held, setHeld] = useState(false)
   const [start, setStart] = useState(0)
+  const [text, setText] = useState('')
+  const [search, setSearch] = useState('') // what the list is for
   const load = useCallback(
-    async (): Promise<{ cases: CaseRow[]; more: boolean }> => (await api.get(`/api/admin/cases?held=${held ? 1 : 0}&offset=${start}`)).data, [held, start])
+    async (): Promise<{ cases: CaseRow[]; more: boolean }> => (await api.get(`/api/admin/cases?held=${held ? 1 : 0}&offset=${start}&q=${encodeURIComponent(search)}`)).data, [held, start, search])
   const { data, error: failure, reload } = useLoad(load)
   const [asking, setAsking] = useState<CaseRow | null>(null)
   const [message, setMessage] = useState('')
@@ -60,10 +63,15 @@ export default function AdminCases() {
           Case numbers and owners only. You cannot see titles or content. A hold protects a case and its saved pages from being changed or
           deleted. The pages can still be hidden.
         </p>
+        <form role="search" className="flex flex-wrap items-end gap-2" onSubmit={e => { e.preventDefault(); setSearch(text.trim()); show(held) }}>
+          <div className="min-w-0 flex-1 basis-48"><TextField label="Case number or owner" autoComplete="off" spellCheck={false} maxLength={18} value={text} onChange={setText} /></div>
+          <Button type="submit" variant="secondary">Show</Button>
+          {search && <Button type="button" variant="outline" onClick={() => { setText(''); setSearch(''); show(held) }}>All</Button>}
+        </form>
         <p role="status" className="empty:hidden">{message}</p>
         {failure !== null && <LoadFailed what="the cases" error={failure} onRetry={reload} />}
         {!data && failure === null && <p className="text-muted-foreground">Loading…</p>}
-        {data?.cases.length === 0 && <p className="italic text-muted-foreground">{held ? 'No case is on hold.' : 'No cases yet.'}</p>}
+        {data?.cases.length === 0 && <p className="italic text-muted-foreground">{search ? 'No case matches.' : held ? 'No case is on hold.' : 'No cases yet.'}</p>}
         <ul className="divide-y">
           {data?.cases.map(row => (
             <li key={row.id} data-case={row.id} className="flex flex-wrap items-center gap-3 py-4">

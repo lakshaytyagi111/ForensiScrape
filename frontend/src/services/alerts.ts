@@ -11,11 +11,15 @@ export type Alerts = {
   requests: { id: number; chat_id: number; host: string | null; status: 'approved' | 'declined' }[]
   /** New results of watches */
   watches: number
+  /** What waits for an administrator: crawl requests, reported pages, proposals of agents. null for the others */
+  to_decide: { requests: number; pages: number; proposals: number } | null
 }
+
+export const decisions = ({ to_decide: d }: Alerts) => (d ? d.requests + d.pages + d.proposals : 0)
 
 const POLL_MS = 15000
 
-export const countOf = (alerts: Alerts | null) => (alerts ? alerts.system.length + alerts.job_count + alerts.watches + alerts.requests.length : 0)
+export const countOf = (alerts: Alerts | null) => (alerts ? alerts.system.length + alerts.job_count + alerts.watches + alerts.requests.length + decisions(alerts) : 0)
 
 let askNow: (() => void) | null = null
 
