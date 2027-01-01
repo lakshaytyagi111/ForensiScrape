@@ -27,7 +27,7 @@ AHMIA, UPLOADED = 1, 2  # blocked_hosts.source, added up if an entry is in both
 REFUSED = {
     'blocklist': 'This site is on the list of abuse sites and is never opened',
     'site_blocked': 'This site is blocked in this installation and is not opened',
-    'blocklist_missing': 'The abuse list is not loaded yet. An administrator can load it on the Crawler page',
+    'blocklist_missing': 'The abuse list is not loaded yet. An administrator can load it in the settings',
 }
 
 

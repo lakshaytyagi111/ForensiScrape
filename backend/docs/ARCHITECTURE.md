@@ -41,6 +41,11 @@ Each of these needs the number **and** the address, so that nobody can try out n
 - `POST /scrap/add/…` puts a page of somebody else among the user's own, as a finished job with `reused = 1`. It opens no site, uses up no limit, and the answer
   never says whose page it is.
 
+### Searching
+
+`GET /search?q=` and `?site=` use `library.Library`, so they see exactly the pages that the chat would read for this user, and never a hidden one. Titles, addresses and
+the extracted values are searched, not the text: that would mean to unpack every page. No model is needed, and the words are not written to the request log.
+
 ### When something breaks
 
 | Failure | Result |
@@ -62,7 +67,7 @@ Each of these needs the number **and** the address, so that nobody can try out n
   migration 010 stay quiet.
 - **`tor_down`** (everybody) appears when `down_since` is more than 30 seconds ago. A site that does not answer never causes it.
 - **`crawler_paused`** (number of sites paused after failures), **`agents`** (no model), **`blocklist_missing`** (no abuse list, so no
-  onion site is opened), **`pages_reported`** and **`crawl_requests`** (both waiting for a decision) are for administrators.
+  onion site is opened) are for administrators. What waits for their decision is no problem: `to_decide` has the numbers, for the menu and the bell.
 - **Decided crawl requests** of the user, until `POST /chats/requests/seen` names them.
 
 The page asks every 15 seconds while its tab is visible (`frontend/src/services/alerts.ts`, one loop for all pages), so `GET /alerts` is left

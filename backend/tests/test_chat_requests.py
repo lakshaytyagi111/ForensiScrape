@@ -425,8 +425,7 @@ def test_a_crawl_needs_an_administrator(admin, client, db, crawler, tor):
     sent = confirm(me, request)
     assert sent['status'] == 'waiting' and 13.9 * 86400 < sent['expires_at'] - sent['confirmed_at'] <= 14 * 86400
     assert confirm(me, request)['status'] == 'waiting' and started(db) == (0, 0, 0)
-    assert [a['message'] for a in admin.get('/alerts').json['data']['system'] if a['key'] == 'crawl_requests'] == ['1 crawl request waits for a decision']
-    assert not [a for a in me.get('/alerts').json['data']['system'] if a['key'] == 'crawl_requests']
+    assert admin.get('/alerts').json['data']['to_decide'] == {'requests': 1, 'pages': 0, 'proposals': 0} and me.get('/alerts').json['data']['to_decide'] is None
 
     listed_ = admin.get('/admin/crawl-requests').json['data']
     assert listed_['count'] == 1 and listed_['requests'][0].keys() == {

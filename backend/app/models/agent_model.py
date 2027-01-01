@@ -195,6 +195,13 @@ class AgentModel:
             return True
 
     @staticmethod
+    def count_proposals():
+        """Those that the agents made by themselves and that wait for a decision. Proposals in a chat belong to that chat"""
+        with get_db_connection() as conn, conn.cursor() as cursor:
+            cursor.execute("SELECT COUNT(*) AS n FROM agent_runs WHERE chat_id IS NULL AND status = 'proposed'")
+            return cursor.fetchone()['n']
+
+    @staticmethod
     def settings():
         with get_db_connection() as conn, conn.cursor() as cursor:
             cursor.execute("""SELECT enabled, auto_triage, auto_forums, model, max_runs_per_day,

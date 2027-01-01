@@ -137,6 +137,11 @@ class Library:
         return query('SELECT kind, value, session_id AS id FROM page_fingerprints WHERE session_id IN %s AND kind IN %s ORDER BY kind, session_id DESC',
                      (ids, tuple(kinds)))
 
+    def crawled(self, ids):
+        """How many of these pages the crawler saved"""
+        ids = tuple(self.ids.intersection(ids)) or (0,)
+        return query('SELECT COUNT(DISTINCT session_id) AS n FROM crawl_captures WHERE session_id IN %s', (ids,))[0]['n']
+
     def capture(self, session_id):
         """How the page was received, or None"""
         if session_id not in self.ids:

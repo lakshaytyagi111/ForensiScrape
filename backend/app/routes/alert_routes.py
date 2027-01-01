@@ -40,14 +40,7 @@ def _pages_expire():
 
 def _for_admins():
     if blocklist.missing():
-        yield 'blocklist_missing', 'The abuse list is not loaded, so no onion site is opened. Load it on the Crawler page', None
-    reported = RemovalModel.count_waiting()
-    if reported:
-        pages = '1 reported page waits' if reported == 1 else f'{reported} reported pages wait'
-        yield 'pages_reported', f'{pages} for your decision', None
-    requests = RequestModel.count_waiting()
-    if requests:
-        yield 'crawl_requests', f"{'1 crawl request waits' if requests == 1 else f'{requests} crawl requests wait'} for a decision", None
+        yield 'blocklist_missing', 'The abuse list is not loaded, so no onion site is opened', None
     paused = CrawlModel.count_paused_by_failures()
     if paused:
         sites = '1 site was' if paused == 1 else f'{paused} sites were'
@@ -56,16 +49,22 @@ def _for_admins():
         yield 'agents', orchestrator.problem, None
 
 
+def _to_decide():
+    """What waits for an administrator. No problem of the system, so it has no bar on every page"""
+    return {'requests': RequestModel.count_waiting(), 'pages': RemovalModel.count_waiting(), 'proposals': AgentModel.count_proposals()}
+
+
 @alert_bp.route('/alerts')
 @login_required
 def alerts():
     """Problems are calculated now and never stored, so each disappears by itself. `since` of pages_expire is when it starts"""
     user_id = session['user_id']
-    system = [*_tor(), *_pages_expire(), *(_for_admins() if g.user['role_name'] == 'admin' else ())]
+    is_admin = g.user['role_name'] == 'admin'
+    system = [*_tor(), *_pages_expire(), *(_for_admins() if is_admin else ())]
     jobs, count = JobModel.failures(user_id)
     return ok({'system': [{'key': key, 'message': message, 'since': since} for key, message, since in system],
                'jobs': jobs, 'job_count': count, 'watches': WatchModel.unseen(user_id),
-               'requests': RequestModel.new_decisions(user_id)})
+               'requests': RequestModel.new_decisions(user_id), 'to_decide': _to_decide() if is_admin else None})
 
 
 @alert_bp.route('/alerts/jobs/seen', methods=['POST'])

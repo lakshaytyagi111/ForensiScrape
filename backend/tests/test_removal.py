@@ -111,6 +111,7 @@ READS = {
     'related to it': lambda me, w: me.get(f'/scrap/related/{w.page}/{w.url}').text,
     'related to another': lambda me, w: me.get(f'/scrap/related/{w.twin}/http://twin.test/').text,
     'list': lambda me, w: me.get('/scrap/my-scraps').text,
+    'search': lambda me, w: me.get('/search?q=zanzibar').text + me.get(f'/search?q=page {w.page}').text + me.get('/search?site=a.test').text,
     'newest list': lambda me, w: me.get('/scrap/my-scraps?limit=50&latest=1').text,
     'watches': lambda me, w: me.get('/watches').text,
     'alerts': lambda me, w: json.dumps(me.get('/alerts').json['data']['watches']),
@@ -301,11 +302,11 @@ def test_any_user_can_report(client, admin, db, world):
     row = listing['pages'][0]
     assert set(row) == {'id', 'state', 'reason', 'host', 'hidden_by', 'hidden_at', 'decided_by', 'decided_at', 'on_hold', 'hold_cases'}
     assert (row['id'], row['state'], row['reason'], row['host'], row['hidden_by'], row['decided_by']) == (world.page, 'hidden', 'report', 'a.test', 'user2', None)
-    assert [a['key'] for a in admin.get('/alerts').json['data']['system'] if a['key'] == 'pages_reported'] and 'pages_reported' not in them.get('/alerts').text
+    assert admin.get('/alerts').json['data']['to_decide']['pages'] == 1 and them.get('/alerts').json['data']['to_decide'] is None
     hide(admin, world.page)  # the administrator agrees
     row = admin.get('/admin/removed?state=hidden').json['data']['pages'][0]
     assert row['reason'] == 'report' and row['hidden_by'] == 'user2' and row['decided_by'] == 'user1' and row['decided_at']
-    assert admin.get('/admin/removed').json['data']['waiting'] == 0 and 'pages_reported' not in admin.get('/alerts').text
+    assert admin.get('/admin/removed').json['data']['waiting'] == 0 and admin.get('/alerts').json['data']['to_decide']['pages'] == 0
 
 
 def test_only_administrators_decide(client, db, world):
@@ -581,7 +582,7 @@ def test_onion_sites_need_the_list(admin, client, worker, manager, db, tor):
     answer = client(2).post('/scrap/jobs', json={'url': url})
     assert answer.status_code == 403 and answer.json == {
         'success': False, 'code': 'blocklist_missing',
-        'error': 'The abuse list is not loaded yet. An administrator can load it on the Crawler page'}
+        'error': 'The abuse list is not loaded yet. An administrator can load it in the settings'}
     with pytest.raises(ScrapeFailed, match='not loaded yet'):
         manager.fetch_data(url)
     assert client(2).post('/scrap/jobs', json={'url': 'http://normal.test/'}).status_code == 202

@@ -488,6 +488,13 @@ class CrawlModel:
             return _without_blocked_names(cursor.fetchall())
 
     @staticmethod
+    def find_site(host):
+        """{id, status} or None"""
+        with get_db_connection() as conn, conn.cursor() as cursor:
+            cursor.execute('SELECT id, status FROM crawl_sites WHERE host = %s', (host,))
+            return cursor.fetchone()
+
+    @staticmethod
     def get_site(site_id):
         with get_db_connection() as conn, conn.cursor() as cursor:
             cursor.execute(

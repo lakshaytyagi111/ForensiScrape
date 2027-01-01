@@ -88,9 +88,9 @@ def hold(case_id):
 @case_bp.route('/admin/cases')
 @admin_required
 def all_cases():
-    """?held=1 and ?offset=. Numbers, owners and dates, never a title"""
+    """?held=1, ?q= (a case number or an owner) and ?offset=. Numbers, owners and dates, never a title"""
     offset = min(max(request.args.get('offset', 0, type=int), 0), 10 ** 9)
-    rows = CaseModel.list_for_admins(request.args.get('held') == '1', offset, CASES_PER_PAGE + 1)
+    rows = CaseModel.list_for_admins(request.args.get('held') == '1', offset, CASES_PER_PAGE + 1, request.args.get('q', '').strip()[:18])
     return ok({'cases': rows[:CASES_PER_PAGE], 'more': len(rows) > CASES_PER_PAGE})
 
 

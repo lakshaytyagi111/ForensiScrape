@@ -135,6 +135,14 @@ def sites():
     return ok({'sites': rows[:50], 'more': len(rows) > 50})
 
 
+@admin_bp.route('/admin/crawler/find')
+@admin_required
+def find_site():
+    """?host= gives the number and status of this site, so that a link can lead to it"""
+    found = CrawlModel.find_site(request.args.get('host', '')[:190].strip().lower())
+    return ok(found) if found else (jsonify({'success': False, 'error': 'This site is not in the directory'}), 404)
+
+
 @admin_bp.route('/admin/crawler/sites', methods=['POST'])
 @admin_required
 def add_sites():

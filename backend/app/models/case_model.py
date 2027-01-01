@@ -2,7 +2,7 @@ import hashlib
 import json
 
 from app.agents.guard import is_quote
-from app.agents.library import Library
+from app.agents.library import Library, like
 from app.agents.pages import in_thread, query, text_of
 from app.db_pool import get_db_connection, retry_deadlocks, transaction
 from app.models.log_model import LogModel
@@ -110,14 +110,18 @@ class CaseModel:
             return True
 
     @staticmethod
-    def list_for_admins(held, offset, limit):
-        """Never a title or what is in it: only its owner may read a case. held: only those on hold"""
+    def list_for_admins(held, offset, limit, search=''):
+        """Never a title or what is in it: only its owner may read a case. held: only those on hold. search: a number, or the start of an owner's name"""
+        where, params = ['c.hold_at IS NOT NULL'] if held else [], []
+        if search:
+            where.append('(c.id = %s OR u.username LIKE %s)')
+            params += [int(search) if search.isascii() and search.isdigit() else 0, like(search)[1:]]
         with get_db_connection() as conn, conn.cursor() as cursor:
             cursor.execute(
                 f"""SELECT c.id, u.username AS owner, UNIX_TIMESTAMP(c.created_at) AS created_at, UNIX_TIMESTAMP(c.hold_at) AS hold_at,
                            h.username AS hold_by
                     FROM cases c LEFT JOIN users u ON u.id = c.user_id LEFT JOIN users h ON h.id = c.hold_by
-                    {'WHERE c.hold_at IS NOT NULL' if held else ''} ORDER BY c.id DESC LIMIT %s OFFSET %s""", (limit, offset))
+                    {'WHERE ' + ' AND '.join(where) if where else ''} ORDER BY c.id DESC LIMIT %s OFFSET %s""", (*params, limit, offset))
             return list(cursor.fetchall())
 
     @staticmethod
