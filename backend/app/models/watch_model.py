@@ -2,6 +2,7 @@ from app.agents.library import Library
 from app.agents.pages import text_of
 from app.db_pool import get_db_connection, transaction
 from app.models.removal_model import RemovalModel
+from app.models.settings_model import require_active
 from app.utils.crawl_rules import host_of
 from app.utils.url_utils import normalise_url
 
@@ -26,7 +27,7 @@ class WatchModel:
         if not 3 <= len(value) <= 190:
             raise WatchRefused('Watch something of 3 to 190 characters')
         with transaction() as conn, conn.cursor() as cursor:
-            cursor.execute('SELECT id FROM users WHERE id = %s FOR UPDATE', (user_id,))
+            require_active(cursor, user_id)
             cursor.execute('SELECT COUNT(*) AS n FROM watches WHERE user_id = %s', (user_id,))
             if cursor.fetchone()['n'] >= MAX_WATCHES:
                 raise WatchRefused(f'You can watch {MAX_WATCHES} things. Remove one first')

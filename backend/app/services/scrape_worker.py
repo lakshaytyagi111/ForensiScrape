@@ -12,12 +12,14 @@ from app.backfill import backfill, fill_page_links
 from app.config import Config
 from app.errors import DatabaseUnavailable, ScrapeFailed, TorUnavailable
 from app.migrate import migrate
-from app.models.watch_model import WatchModel
+from app.models.account_model import AccountModel
 from app.models.deletion_model import delete_next
 from app.models.job_model import ClaimLost, JobModel
 from app.models.removal_model import RemovalModel
 from app.models.request_model import RequestModel
 from app.models.settings_model import SettingsModel
+from app.models.watch_model import WatchModel
+from app.services.retention import delete_logs, page_retention
 from app.utils.analyser_model import Analyser
 from app.utils.crawl_rules import has_stop_term
 
@@ -107,6 +109,9 @@ class ScrapeWorker:
                 WatchModel.check_new()
                 RequestModel.delete_expired()
                 delete_next()  # only what an administrator decided to delete
+                AccountModel.finish_deletions()  # the same
+                delete_logs()  # these two only if the operator turned them on
+                page_retention.run()
                 if time.monotonic() > swept + SWEEP_SECONDS:  # last, so that an error in it stops nothing else
                     hidden = RemovalModel.sweep()
                     swept = time.monotonic()

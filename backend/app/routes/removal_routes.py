@@ -2,7 +2,7 @@
 from flask import Blueprint, g, jsonify, request, session
 
 from app.middlewares.auth_required import admin_required, login_required
-from app.models.removal_model import REPORTS_PER_DAY, NotConfirmed, RemovalModel, ReportLimit
+from app.models.removal_model import REPORTS_PER_DAY, VISIBLE, NotConfirmed, RemovalModel, ReportLimit
 from app.models.settings_model import Refused
 from app.routes.admin_routes import Invalid, body, invalid, ok, refused
 
@@ -60,8 +60,14 @@ def removed():
 @removal_bp.route('/admin/removed/hide', methods=['POST'])
 @admin_required
 def hide():
-    """{"ids": [1, 2]}: hide pages, or decide that reported ones stay hidden"""
-    return ok({'changed': RemovalModel.hide_by_admin(g.user, _ids())})
+    """
+    {"ids": [1, 2]}: hide pages, or decide that reported ones stay hidden. With "seen": {"1": "kept"}, 409 if a page is in
+    another state now than the administrator saw.
+    """
+    ids, seen = _ids(), body().get('seen')
+    if seen is not None and not (isinstance(seen, dict) and set(seen) <= set(map(str, ids)) and all(s in (VISIBLE, *STATES) for s in seen.values())):
+        raise Invalid('seen must name the state of some of these pages')
+    return ok({'changed': RemovalModel.hide_by_admin(g.user, ids, {int(i): state for i, state in (seen or {}).items()})})
 
 
 @removal_bp.route('/admin/removed/restore', methods=['POST'])

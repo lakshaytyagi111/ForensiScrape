@@ -5,7 +5,7 @@ from app.db_pool import get_db_connection, retry_deadlocks, transaction
 from app.errors import PageRemoved, ScrapeRefused
 from app.models.fingerprint_model import FingerprintModel
 from app.models.log_model import LogModel
-from app.models.settings_model import Refused, admin_transaction
+from app.models.settings_model import Refused, admin_transaction, require_active
 from app.utils.blocklist import blocklist
 from app.utils.url_utils import url_hash
 
@@ -13,6 +13,8 @@ REMOVED = 'This used a page that was removed'  # instead of an answer or a case 
 REPORTS_PER_DAY = 20
 MAX_LINKED = 2000  # copies hidden at once; sweep() does the rest
 CHUNK = 1000
+VISIBLE = 'visible'  # the state of a page without a row, in the API
+NOT_RESTORED = {'site_blocked': 'The site of these pages is blocked here', 'blocklist': 'The site of these pages is on the abuse list'}
 EMPTY = hashlib.sha256(b'').hexdigest()  # an empty page says nothing about another empty page
 
 # scraping_sessions and not the view: this is the one place that has to see hidden pages
@@ -65,7 +67,7 @@ class RemovalModel:
     @retry_deadlocks
     def _report(user_id, session_id):
         with transaction() as conn, conn.cursor() as cursor:
-            cursor.execute('SELECT id FROM users WHERE id = %s FOR UPDATE', (user_id,))  # so that the count below stays right
+            require_active(cursor, user_id)  # so that the count below stays right
             cursor.execute(PAGE + ' WHERE s.id = %s', (session_id,))
             page, state = cursor.fetchone(), _state(cursor, session_id)
             if not page or state == 'hidden':
@@ -87,9 +89,18 @@ class RemovalModel:
 
     @staticmethod
     @retry_deadlocks
-    def hide_by_admin(actor, ids):
-        """Hide pages, or decide that reported ones stay hidden. Returns the number of pages, copies included"""
+    def hide_by_admin(actor, ids, seen=None):
+        """
+        Hide pages, or decide that reported ones stay hidden. Returns the number of pages, copies included. seen: {id: state}, as
+        the administrator saw it (VISIBLE without a row). Refused if somebody else has decided otherwise since then.
+        """
         with admin_transaction(actor) as (cursor, _):
+            if seen:
+                cursor.execute('SELECT session_id, state FROM removed_pages WHERE session_id IN %s ORDER BY session_id FOR UPDATE', (tuple(seen),))
+                states = {row['session_id']: row['state'] for row in cursor.fetchall()}
+                changed = {str(i): states.get(i, VISIBLE) for i, state in seen.items() if states.get(i, VISIBLE) != state}
+                if changed:
+                    raise Refused('Somebody else has decided about these pages in the meantime: ' + ', '.join(changed), code='changed', states=changed)
             cursor.execute(PAGE + ' WHERE s.id IN %s ORDER BY s.id', (tuple(ids),))
             pages = list(cursor.fetchall())
             if not pages:
@@ -121,8 +132,9 @@ class RemovalModel:
                 return 0
             refused = _on_refused_sites(cursor, pages)
             if refused:
-                raise Refused('The site of these pages is blocked or on the abuse list: ' + ', '.join(map(str, sorted(refused))),
-                              code='site_blocked')
+                texts = [f'{text}: ' + ', '.join(str(i) for i in sorted(refused) if refused[i] == reason)
+                         for reason, text in NOT_RESTORED.items() if reason in refused.values()]
+                raise Refused('. '.join(texts), code='site_blocked', reasons={str(i): reason for i, reason in refused.items()})
             others = _belonging(cursor, pages)
             refused = _on_refused_sites(cursor, others)
             pages = sorted(pages + [p for p in others if p['id'] not in refused], key=lambda p: p['id'])
@@ -192,8 +204,8 @@ class RemovalModel:
                    WHERE r.state IN %s ORDER BY (r.state = 'hidden' AND r.reason = 'report' AND r.decided_at IS NULL) DESC,
                        r.hidden_at DESC, r.session_id DESC LIMIT %s OFFSET %s""", (tuple(states), limit, offset))
             pages = list(cursor.fetchall())
-            held = held_pages(cursor, [page['id'] for page in pages])
-            return [{**page, 'on_hold': page['id'] in held} for page in pages]
+            held = hold_cases(cursor, [page['id'] for page in pages])
+            return [{**page, 'on_hold': page['id'] in held, 'hold_cases': held.get(page['id'], [])} for page in pages]
 
     @staticmethod
     def count_waiting():
@@ -289,12 +301,17 @@ class RemovalModel:
 
     @staticmethod
     def any_removed(cursor, ids, lock=False):
-        """lock: before content of these pages is saved, so that hiding and deleting them wait and then find it"""
+        """
+        lock: before content of these pages is saved, so that hiding and deleting them wait and then find it. This also counts a
+        page as removed that is not there, because one that was deleted for its age has no row in removed_pages.
+        """
         if not ids:
             return False
         cursor.execute(f"SELECT 1 FROM removed_pages WHERE session_id IN %s AND {IS_REMOVED} LIMIT 1{' LOCK IN SHARE MODE' if lock else ''}",
                        (tuple(sorted(ids)),))
-        return cursor.fetchone() is not None
+        if cursor.fetchone():
+            return True
+        return lock and cursor.execute('SELECT id FROM scraping_sessions WHERE id IN %s LOCK IN SHARE MODE', (tuple(sorted(ids)),)) < len(set(ids))
 
     @staticmethod
     def affected_runs(cursor, ids):
@@ -319,12 +336,21 @@ class RemovalModel:
 
 def held_pages(cursor, ids, lock=False):
     """Those of these pages that a case on hold uses. lock: a hold that is being set is waited for, and a later one waits"""
+    return set(hold_cases(cursor, ids, lock))
+
+
+def hold_cases(cursor, ids, lock=False):
+    """{page: numbers of the cases on hold that use it}"""
     if not ids:
-        return set()
+        return {}
     # The hold is not in the WHERE, so that the cases without one are certainly locked too
-    cursor.execute(f"""SELECT p.session_id, c.hold_at FROM case_item_pages p JOIN case_items i ON i.id = p.item_id JOIN cases c ON c.id = i.case_id
+    cursor.execute(f"""SELECT p.session_id, c.id, c.hold_at FROM case_item_pages p JOIN case_items i ON i.id = p.item_id JOIN cases c ON c.id = i.case_id
                        WHERE p.session_id IN %s{' LOCK IN SHARE MODE' if lock else ''}""", (tuple(ids),))
-    return {row['session_id'] for row in cursor.fetchall() if row['hold_at']}
+    found = {}
+    for row in cursor.fetchall():
+        if row['hold_at']:
+            found.setdefault(row['session_id'], set()).add(row['id'])
+    return {session_id: sorted(cases) for session_id, cases in found.items()}
 
 
 def _affected(cursor, table, column, ids):
@@ -503,14 +529,14 @@ def _without_capture(cursor):
 
 
 def _on_refused_sites(cursor, pages):
-    """Ids of pages whose site may not be opened"""
-    refused = set()
+    """{id: blocklist or site_blocked} of pages whose site may not be opened"""
+    refused = {}
     for host in sorted({_host(p) for p in pages}):
         try:
             blocklist.refuse_saving(cursor, host)
-        except ScrapeRefused:
-            refused.add(host)
-    return {p['id'] for p in pages if _host(p) in refused}
+        except ScrapeRefused as e:
+            refused[host] = e.code
+    return {p['id']: refused[_host(p)] for p in pages if _host(p) in refused}
 
 
 def forget_titles(pages):

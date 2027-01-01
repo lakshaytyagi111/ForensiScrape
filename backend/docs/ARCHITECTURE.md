@@ -336,7 +336,7 @@ again, so a site blocked during the request leaves nothing behind.
 ## Hidden pages
 
 Any user can report a page (20 a day). It is hidden at once for everybody, until an administrator decides. Nothing is deleted unless an
-administrator orders it, see below.
+administrator orders it, or sets a period after which old pages go, see below.
 
 - **One rule for reading:** every query reads the view `visible_sessions`, never `scraping_sessions`. A test searches the code for the table
   name. Rows found through other tables (`page_fingerprints`, `alerts`, ...) must be joined with the view.
@@ -354,7 +354,12 @@ administrator orders it, see below.
   would be), the abuse list, and the three hashes in `removed_pages`. Blocking and reporting write there, so they wait and then find the new page.
   A deadlock between two reports is tried again.
 - **`RemovalModel.sweep()`** runs every ten minutes and after each new list: pages of listed sites, and copies that were too many (2,000 at once).
-- **Administrators see** number, host, reason, names and dates (`GET /admin/removed`), never title, address or content.
+- **Administrators see** number, host, reason, names, dates and the numbers of the cases on hold that use the page (`GET /admin/removed`), never
+  title, address or content.
+- **Two administrators:** `POST /admin/removed/hide` accepts `seen`, the state in which the caller saw each page (`visible` without a row), and
+  answers 409 `changed` if one is different now. Nothing is hidden then.
+- **A list that was uploaded can be removed** (`DELETE /admin/crawler/blocklist/upload`). What it hid stays hidden. `onion_refused` in the state of
+  the list says that none is left although `require_blocklist` is on, so that no onion site is opened.
 
 ### Permanent deletion and cases on hold
 
@@ -373,10 +378,27 @@ administrator orders it, see below.
   page keeps everything, because rows are deleted by page number.
 - **Hold against deletion:** both lock the row in `cases`. Whoever comes second waits: the hold finds empty entries, or the page goes back to
   `hidden` and the log says so.
-- **No late writes:** answers, steps, alerts and case entries take a shared lock on `removed_pages` before they are saved.
+- **No late writes:** answers, steps, alerts and case entries take a shared lock on `removed_pages` before they are saved, and on the pages
+  themselves, because one that was deleted for its age has no row in `removed_pages`.
 
 Known limits: a link text or the address of a site that was first seen on a hidden page stays in the crawler's directory until the page is deleted, the site itself also after. An old answer that repeats
 a page without naming its number is not found. Copies are recognised only if the content is the same, not if it is similar.
+
+## Deleting old data
+
+Off after an update and in a new installation. `keep_logs_days` (7-3650) and `keep_pages_days` (30-36500) in `PUT /admin/settings` turn it on;
+turning one on or making it shorter needs `confirm_retention`, else 409 says how many entries and pages it would delete now.
+
+- `services/retention.py` runs in the maintenance loop and reads the settings from the database each time. Logs: 5,000 entries a round. The log of
+  what administrators did (`crawl_log`) is never deleted.
+- **Pages:** five a round, one transaction each, with `remove_content(expired=True)`. It starts 24 hours after the last change of the period, so
+  that a mistake can be corrected. Each transaction locks the settings first: once switching it off is answered, no further page goes.
+- **What stays:** every page that a case uses, on hold or not, also through an answer. Hidden pages too: an administrator decides about them.
+- **Expired is not removed:** there is no row in `removed_pages`, so the page can be saved again. The crawler keeps its address but forgets the hash
+  of its content, else a visit would find nothing new and save nothing.
+- **Case against deletion:** the deletion locks the gap in `removed_pages`, the page, then `case_item_pages`. Adding to a case locks the
+  first two as well, so the entry is refused, or the page stays.
+- Not covered: scrapes that failed, addresses in the crawler's directory, chats.
 
 ## Comparing accounts
 
@@ -398,11 +420,30 @@ It works only if `account_comparison` is on: off in a new installation, on after
   (active, admin, same `session_version`). Nobody can change the own account there. So two administrators who act on each other cannot
   both succeed, one always remains, and nothing has to be counted. Lock order: `install_settings`, `users`, the changed row, `crawl_sites`.
 - **Names:** 3-20 letters, digits and `_`, unique without regard to case. `server`, `crawler`, `orchestrator` and `deleted` are reserved,
-  because the log shows them. The inactive user `(deleted)` will own the pages of deleted users; its brackets keep the name free.
+  because the log shows them. The inactive user `(deleted)` owns the pages of deleted users; its brackets keep the name free.
 - **Settings** of the installation are one row, read through `SettingsModel` (kept for 10 s). `GET /about` shows some of them without a login:
-  who runs the installation and whether registration is open, nothing else. Users can only be added once the operator is named.
+  who runs the installation, whether registration is open, and how long logs and pages are kept, nothing else. Users can only be added once the operator is named.
 - **Log:** `crawl_log` records changes to users, settings, crawler, agents and the abuse list, with the name at that time. It is written in
   the transaction of the change. Never passwords, tokens, keys, page titles or text; tasks of agents appear with their number only.
+
+### Deleting a user
+
+`DELETE /admin/users/<id>`, confirmed with the user name. Nobody can delete the own account, so an active administrator always remains.
+
+1. **One transaction decides it** (`AccountModel.delete()`): the account is deactivated, password and e-mail address go, all logins end, waiting and
+   running scrapes are deleted, and so is everything that belongs to the user alone: chats with their answers and requests, cases, watches, alerts.
+   `users.deletion_at` marks the user. If one of the cases is on hold, nothing at all happens (409 `on_hold`). Such a user can only be deactivated.
+2. **The maintenance loop does the rest** in steps of 500 that can be repeated (`finish_deletions()`), so a stop does no harm. Saved pages and finished
+   scrapes go to `(deleted)`: others can still open them. Pages from the crawler, and the sites it saves for, go to the administrator who
+   deleted the user, or to another active one. Then the row in `users` goes. Until then every change of this user is refused (409 `deleting`).
+
+- **Columns that say who did something** (`ACTORS`) then point to `(deleted)`, not to NULL, which means the server or the orchestrator.
+- **What stays:** the number in `request_logs` (with the client address) and `crawl_log`, there with the name at that time.
+- **Hold against deletion:** both lock the rows in `cases`. The hold comes first and the deletion is refused, or it finds no case.
+- **Requests on the way** passed the login check before the deletion. Whatever saves something of a user calls `require_active()` first (401).
+  A running scrape finds its row in `scrape_jobs` gone and saves nothing.
+- **Open sockets:** each joins a room of its user; `end_sockets()` closes them after a deletion, a deactivation, a new link and "end sessions".
+- **A new column with a user** makes `test_user_deletion.py` fail until it says there what becomes of it.
 
 ## Limits per user
 
@@ -467,6 +508,8 @@ calculated on request, never stored.
   `scraping_sessions` and its `scraped_*` tables. Rebuilt from the queries in the code, because the original definition
   was lost. Existing tables are left as they are.
 - `001_scrape_jobs.sql`: the queue.
+- `016_retention.sql`: `install_settings.keep_logs_days`, `keep_pages_days` and `keep_pages_since`, `users.deletion_at` and `deletion_by`, a key on
+  `scraping_sessions.scraped_at`.
 - `015_chat_requests.sql`: `chat_requests`, `site_users`, three settings. `scrape_jobs.status` can be `cancelled`.
 - `014_case_hold.sql`: `cases.hold_at` and `hold_by`, and keys on the page number in `scrape_jobs`, `crawl_pages` and `alerts`.
 - `013_removed_pages.sql`: `removed_pages`, `run_pages`, `case_item_pages`, the view `visible_sessions`, `blocked_hosts.source`, three settings,
@@ -497,7 +540,7 @@ column sizes from `information_schema` and shortens text to fit.
 - Login: signed cookie (`HttpOnly`, `SameSite=Lax`, `Secure` in production), bcrypt, failure limits per account and address.
 - Writes with an `Origin` from another site are refused. nginx sends a Content-Security-Policy.
 - Every request and socket event with a login goes through `load_user()`: the account must be active and `users.session_version` must equal
-  the version in the cookie. Raising it ends all logins of a user: a password change, a setup link, a deactivation, "end sessions".
+  the version in the cookie. Raising it ends all logins of a user: a password change, a setup link, a deactivation or deletion, "end sessions".
 - Roles (`user`, `admin`, `LEA`) are read from the database per request. Everything under `/admin` needs `admin`.
   `LEA` exists only in older installations and is never given.
 - There are no API keys at present: only a login gives access. Old rows in `api_keys` open nothing. Wrong setup links count as failed logins; at most 10 new accounts per address and hour.

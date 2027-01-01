@@ -2,7 +2,7 @@ from app.config import Config
 from app.db_pool import get_db_connection
 from app.errors import LimitReached
 from app.models.log_model import LogModel
-from app.models.settings_model import LIMITS, Refused, admin_transaction, limit_text, lock_user
+from app.models.settings_model import LIMITS, Refused, admin_transaction, limit_text, lock_user, refuse_deleting
 from app.models.user_model import DELETED
 
 DEFAULT = 'default'  # what an exception is set to, to remove it
@@ -82,6 +82,7 @@ class LimitModel:
             user = lock_user(cursor, user_id)  # so that the next scrape or question sees the change
             if not user or user['username'] == DELETED:
                 raise Refused('User not found', 404)
+            refuse_deleting(user)
             own = _own(cursor, user_id).get(user_id, {})
             changes = {name: value for name, value in changes.items() if own.get(name, DEFAULT) != value}
             for name, value in changes.items():

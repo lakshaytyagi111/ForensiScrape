@@ -7,7 +7,7 @@ from app.agents.pages import in_thread, query, text_of
 from app.db_pool import get_db_connection, retry_deadlocks, transaction
 from app.models.log_model import LogModel
 from app.models.removal_model import REMOVED, RemovalModel
-from app.models.settings_model import admin_transaction
+from app.models.settings_model import admin_transaction, require_active
 from app.models.site_model import SiteModel
 
 MAX_CASES = 200  # per user
@@ -38,7 +38,7 @@ class CaseModel:
     @staticmethod
     def create(user_id, title):
         with transaction() as conn, conn.cursor() as cursor:
-            cursor.execute('SELECT id FROM users WHERE id = %s FOR UPDATE', (user_id,))
+            require_active(cursor, user_id)
             cursor.execute('SELECT COUNT(*) AS n FROM cases WHERE user_id = %s', (user_id,))
             if cursor.fetchone()['n'] >= MAX_CASES:
                 raise CaseRefused(f'You can have {MAX_CASES} cases')
@@ -56,8 +56,9 @@ class CaseModel:
     @staticmethod
     def get(user_id, case_id):
         with get_db_connection() as conn, conn.cursor() as cursor:
-            cursor.execute("""SELECT id, title, notes, closed, UNIX_TIMESTAMP(created_at) AS created_at, UNIX_TIMESTAMP(hold_at) AS hold_at FROM cases
-                              WHERE id = %s AND user_id = %s""", (case_id, user_id))
+            cursor.execute("""SELECT c.id, c.title, c.notes, c.closed, UNIX_TIMESTAMP(c.created_at) AS created_at, UNIX_TIMESTAMP(c.hold_at) AS hold_at,
+                                     h.username AS hold_by
+                              FROM cases c LEFT JOIN users h ON h.id = c.hold_by WHERE c.id = %s AND c.user_id = %s""", (case_id, user_id))
             case = cursor.fetchone()
             if not case:
                 return None

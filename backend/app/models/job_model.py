@@ -5,6 +5,7 @@ from app.db_pool import get_db_connection, transaction
 from app.errors import QueueFull
 from app.models.limit_model import LimitModel
 from app.models.removal_model import RemovalModel
+from app.models.settings_model import require_active
 from app.models.site_model import SiteModel
 from app.utils.url_utils import url_hash
 
@@ -35,7 +36,7 @@ class JobModel:
                 return JobModel.create(user_id, url, force_refresh, api_key_id, cursor)
         digest = url_hash(url)
         # One request of a user at a time: else two could pass the limits together
-        cursor.execute('SELECT id FROM users WHERE id = %s FOR UPDATE', (user_id,))
+        require_active(cursor, user_id)
         active = JobModel.find_active(cursor, user_id, url)
         if active:
             return active
@@ -155,6 +156,9 @@ class JobModel:
         """Save the page and mark the job done in one transaction: both happen or neither does. May raise ScrapeRefused"""
         with transaction() as conn, conn.cursor() as cursor:
             RemovalModel.refuse_saving(cursor, job['user_id'], page)
+            # Before the page: a deleted user has no row that it could belong to
+            if not cursor.execute('SELECT 1 FROM scrape_jobs WHERE id = %s AND claim_token = %s', (job['id'], job['claim_token'])):
+                raise ClaimLost(job['id'])
             session_id = SiteModel.insert_session(cursor, job['user_id'], job['api_key_id'], job['url'], page)
             JobModel._update_claimed(
                 job, "status = 'done', message = 'Analysis complete', session_id = %s", (session_id,), cursor)

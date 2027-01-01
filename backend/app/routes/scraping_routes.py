@@ -18,11 +18,23 @@ from app.utils.url_utils import normalise_url
 scrap_bp = Blueprint('scrapper', __name__)
 
 
+def user_room(user_id):
+    return f'user:{user_id}'
+
+
+def end_sockets(user_id):
+    """After the logins of a user were ended. Else open pages would still get updates of jobs they joined"""
+    for sid, _ in list(socketio.server.manager.get_participants('/', user_room(user_id))):
+        socketio.server.disconnect(sid)
+
+
 def register_socket_handlers():
     @socketio.on('connect')
     def handle_connect():
         """False rejects the connection. The page polls as well, so an outage only makes it slower"""
         try:
+            if 'user_id' in session:
+                join_room(user_room(session['user_id']))  # before the check: end_sockets() finds it, or the check fails
             return load_user() is not None
         except (DatabaseUnavailable, pymysql.Error):
             return False

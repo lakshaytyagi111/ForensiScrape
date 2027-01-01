@@ -35,6 +35,13 @@ class DatabaseUnavailable(RuntimeError):
     """No usable database connection"""
 
 
+class LoginEnded(RuntimeError):
+    """The account was deactivated or deleted while its request was on the way"""
+
+    def __init__(self):
+        super().__init__('Please log in')
+
+
 class QueueFull(RuntimeError):
     """Too many scrapes of all users together are waiting"""
 

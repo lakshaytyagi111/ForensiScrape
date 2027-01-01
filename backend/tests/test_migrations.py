@@ -1,4 +1,4 @@
-"""Migrations 010 to 015 on databases of different age, in the order in which they can arrive"""
+"""Migrations 010 to 016 on databases of different age, in the order in which they can arrive"""
 import os
 import shutil
 
@@ -263,6 +263,51 @@ def test_chat_requests_on_a_database_with_data_and_back(old):
     assert old.apply(lambda name: name < '016') == [REQUESTS] and request_schema(old) == whole
 
 
+RETENTION = '016_retention.sql'
+
+
+def retention_schema(cursor):
+    cursor.execute("""SELECT CONCAT(TABLE_NAME, '.', COLUMN_NAME) AS name FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE()
+                      AND (COLUMN_NAME LIKE 'keep\\_%' OR COLUMN_NAME LIKE 'deletion\\_%')
+                      UNION SELECT DISTINCT INDEX_NAME FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE()
+                      AND INDEX_NAME = 'idx_sessions_time'""")
+    return {row['name'] for row in cursor.fetchall()}
+
+
+@pytest.mark.parametrize('filled', [True, False])
+def test_retention_is_off_after_an_update_and_back(old, filled):
+    import re
+    old.apply(lambda name: name < '016')
+    if filled:
+        fill(old)
+        old.execute("UPDATE install_settings SET operator_name = 'Lab'")
+        old.execute("INSERT INTO request_logs (endpoint, method, timestamp, status_code) VALUES ('x', 'GET', '2020-01-01', 200)")
+        old.execute("INSERT INTO scraping_sessions (user_id, original_url, final_url, scraped_at) VALUES (50, 'u', 'u', '2020-01-01')")
+    assert old.apply(lambda name: name < '017') == [RETENTION] and old.apply(lambda name: name < '017') == []
+    old.execute('SELECT keep_logs_days, keep_pages_days, keep_pages_since FROM install_settings')
+    assert old.fetchall() == [{'keep_logs_days': None, 'keep_pages_days': None, 'keep_pages_since': None}]
+    old.execute('SELECT COUNT(*) AS n FROM users WHERE deletion_at IS NOT NULL')
+    assert old.fetchone()['n'] == 0
+
+    old.execute('UPDATE install_settings SET keep_logs_days = 90')
+    old.execute('DELETE FROM schema_migrations WHERE name = %s', (RETENTION,))
+    assert old.apply(lambda name: name < '017') == [RETENTION]  # again after a stop
+    old.execute('SELECT keep_logs_days FROM install_settings')
+    assert old.fetchone() == {'keep_logs_days': 90}
+    for table in ('request_logs', 'scraping_sessions'):
+        old.execute(f'SELECT COUNT(*) AS n FROM {table}')
+        assert old.fetchone()['n'] == int(filled)
+
+    whole = retention_schema(old)
+    assert len(whole) == 6
+    comment = re.search(r'Rollback: (.*?)\n-- \(', (MIGRATIONS / RETENTION).read_text(encoding='utf-8'), re.S)[1].replace('\n--', ' ')
+    for statement in filter(str.strip, comment.split(';')):
+        old.execute(statement)
+    assert retention_schema(old) == set()
+    old.execute('DELETE FROM schema_migrations WHERE name = %s', (RETENTION,))
+    assert old.apply(lambda name: name < '017') == [RETENTION] and retention_schema(old) == whole
+
+
 def test_the_view_has_every_column(old):
     """A later migration that adds a column to scraping_sessions must create the view again"""
     old.apply(lambda name: True)
@@ -284,9 +329,9 @@ def test_the_rights_of_a_normal_installation_are_enough(old, monkeypatch):
     try:
         monkeypatch.setattr(Config, 'DB_USER', 'fs_test')
         monkeypatch.setattr(Config, 'DB_PASSWORD', 'invented')
-        assert old.apply(lambda n: True)[-3:] == [REMOVED, HOLD, REQUESTS]
-        old.execute('DELETE FROM schema_migrations WHERE name IN (%s, %s, %s)', (REMOVED, HOLD, REQUESTS))
-        assert old.apply(lambda n: True) == [REMOVED, HOLD, REQUESTS]  # CREATE OR REPLACE needs DROP as well
+        assert old.apply(lambda n: True)[-4:] == [REMOVED, HOLD, REQUESTS, RETENTION]
+        old.execute('DELETE FROM schema_migrations WHERE name IN (%s, %s, %s, %s)', (REMOVED, HOLD, REQUESTS, RETENTION))
+        assert old.apply(lambda n: True) == [REMOVED, HOLD, REQUESTS, RETENTION]  # CREATE OR REPLACE needs DROP as well
         conn = pymysql.connect(host='127.0.0.1', port=Config.DB_PORT, user='fs_test', password='invented', database=name, autocommit=True)
         with conn.cursor() as cursor:
             cursor.execute('SELECT COUNT(*) FROM visible_sessions')

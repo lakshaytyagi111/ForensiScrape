@@ -497,6 +497,20 @@ def test_a_crawl_by_an_administrator(admin, db):
     assert (row(db, own_pages)['max_pages'], row(db, own_pages)['max_depth'], row(db, own_pages)['asked_pages']) == (100, 2, None)
 
 
+def test_everybody_is_told_that_the_crawler_is_stopped(admin, client, db):
+    me = client(2)
+    request = write(me, '@crawl shop.test up to 40 pages')
+    confirm(me, request)
+    assert admin.get('/admin/crawl-requests').json['data']['crawler_on'] is False
+    decide(admin, request)
+    card = shown(me, db, request)
+    assert card['crawl_waits'] is True and card['site']['pages_waiting'] == 1
+    assert 'crawler_on' not in card and 'site_status' not in card  # the page knows an administrator by these
+    admin.put('/admin/crawler', json={'enabled': True})
+    assert shown(me, db, request)['crawl_waits'] is False and admin.get('/admin/crawl-requests').json['data']['crawler_on'] is True
+    assert 'crawl_waits' not in shown(me, db, write(me, '@scrape a.test'))
+
+
 def test_a_request_does_not_change_a_known_site(admin, client, db):
     approved = add_site(db, 'shop.test', status='approved')
     db.execute('UPDATE crawl_sites SET max_pages = 7, max_depth = 1, approved_by = 1')
@@ -583,7 +597,7 @@ def test_bad_decisions(admin, client, db):
     assert decide(admin, abuse, status=403)['code'] == 'blocklist'
     db.execute('UPDATE chat_requests SET expires_at = NOW() - INTERVAL 1 SECOND')
     assert decide(admin, request, status=410)['code'] == 'expired' and started(db) == (0, 0, 0)
-    assert admin.get('/admin/crawl-requests').json['data'] == {'requests': [], 'count': 0}
+    assert admin.get('/admin/crawl-requests').json['data'] == {'requests': [], 'count': 0, 'crawler_on': False}
     for bad in ({'chat_scrape': 'nobody'}, {'chat_scrape': True}, {'chat_crawl': ['off']}, {'chat_crawl_pages': 0}, {'chat_crawl_pages': 'unlimited'}):
         assert admin.put('/admin/settings', json=bad).status_code == 400
 

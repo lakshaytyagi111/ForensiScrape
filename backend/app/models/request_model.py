@@ -205,6 +205,12 @@ class RequestModel:
             return cursor.fetchone()['n']
 
     @staticmethod
+    def crawler_on():
+        with get_db_connection() as conn, conn.cursor() as cursor:
+            cursor.execute('SELECT enabled FROM crawler_settings WHERE id = 1')
+            return bool(cursor.fetchone()['enabled'])
+
+    @staticmethod
     def waiting(limit=100):
         with get_db_connection() as conn, conn.cursor() as cursor:
             cursor.execute(
@@ -407,6 +413,8 @@ def _views(cursor, user_id, where, value):
                    job=jobs.get(job_id), site=site)
         if is_admin and row['kind'] == 'crawl':
             row.update(site_status=states.get(host), crawler_on=crawler_on)
+        elif row['kind'] == 'crawl':
+            row['crawl_waits'] = not crawler_on  # another name, because the page knows an administrator by the other one
         del row['saved_status'], row['run_id']
     return rows
 

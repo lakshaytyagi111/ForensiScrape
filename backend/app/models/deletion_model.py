@@ -1,6 +1,6 @@
 """
-Deletes the content of pages permanently. Only pages in the state `deleting` are touched, and only RemovalModel.delete(), a
-decision of an administrator, sets that state.
+Deletes the content of pages permanently. delete_next() touches only pages in the state `deleting`, and only
+RemovalModel.delete(), a decision of an administrator, sets that state. services/retention.py uses remove_content() too.
 
 One transaction per page: a stop in the middle undoes it, and the next round does it again. The page is hidden before,
 during and after it. The row in removed_pages stays, with the number and the hashes that keep the page from coming back.
@@ -25,6 +25,8 @@ log = logging.getLogger(__name__)
 # Rows that hold content of a page, besides page_captures, page_fingerprints and similarity_index (FingerprintModel.remove).
 # The lists are named although they would cascade: a database from before 000_base.sql may not do that
 CONTENT = ('scraped_emails', 'scraped_crypto_addresses', 'scraped_images', 'scraped_urls', 'scraped_redirects', 'crawl_captures', 'alerts')
+
+PAGE_EXPIRED = 'This page was deleted because of its age'
 
 _failed = set()  # tried last, so that a page that always takes too long keeps no other one waiting
 
@@ -70,13 +72,16 @@ def _delete_page(session_id):
     return True
 
 
-def remove_content(cursor, session_id, judged=False):
-    """Everything that was saved of a page, in every table. judged: its address may not be opened again, so forget requests for it"""
-    addresses = _addresses(cursor, session_id)
+def remove_content(cursor, session_id, judged=False, expired=False):
+    """
+    Everything that was saved of a page, in every table. judged: its address may not be opened again, so forget requests for it.
+    expired: it was only too old (services/retention.py). Then the crawler still knows its address, and it can be saved again.
+    """
+    addresses = set() if expired else _addresses(cursor, session_id)
     FingerprintModel.remove(cursor, session_id)
     _empty_requests(cursor, session_id, addresses, judged)  # first: confirming a request locks it before crawl_pages and scrape_jobs
-    _empty_crawl_pages(cursor, session_id, addresses, judged)
-    _empty_jobs(cursor, session_id, addresses, judged)
+    _empty_crawl_pages(cursor, session_id, addresses, judged, expired)
+    _empty_jobs(cursor, session_id, addresses, judged, PAGE_EXPIRED if expired else PAGE_REMOVED)
     _empty_runs(cursor, session_id)
     _empty_case_items(cursor, session_id)
     for table in CONTENT:
@@ -119,8 +124,8 @@ def _empty_requests(cursor, session_id, addresses, judged):
                           WHERE id IN %s""", (tuple(sorted(ids)),))
 
 
-def _empty_crawl_pages(cursor, session_id, addresses, judged):
-    """The hash of the address stays, so that a link does not queue it again"""
+def _empty_crawl_pages(cursor, session_id, addresses, judged, expired):
+    """The hash of the address stays, so that a link does not queue it again. expired: the address too"""
     cursor.execute("""SELECT id, last_session_id FROM crawl_pages WHERE last_session_id = %s
                       UNION SELECT p.id, p.last_session_id FROM crawl_captures c JOIN crawl_pages p ON p.id = c.page_id
                       WHERE c.session_id = %s""", (session_id, session_id))
@@ -137,7 +142,11 @@ def _empty_crawl_pages(cursor, session_id, addresses, judged):
         cursor.execute("SELECT id FROM crawl_pages WHERE url_hash IN %s AND last_session_id IS NULL AND (%s OR status <> 'queued')",
                        (tuple(map(url_hash, addresses)), judged))
         empty += [row['id'] for row in cursor.fetchall()]
-    empty_pages(cursor, empty)
+    if expired and empty:
+        # Without the hash of the content the next visit saves the page, also if it has not changed
+        cursor.execute('UPDATE crawl_pages SET last_session_id = NULL, last_sha256 = NULL WHERE id IN %s', (tuple(empty),))
+    else:
+        empty_pages(cursor, empty)
 
 
 def empty_pages(cursor, ids):
@@ -146,18 +155,18 @@ def empty_pages(cursor, ids):
                               next_fetch_at = NULL WHERE id IN %s""", (PAGE_REMOVED, tuple(sorted(set(ids)))))
 
 
-def _empty_jobs(cursor, session_id, addresses, judged):
+def _empty_jobs(cursor, session_id, addresses, judged, message):
     """
     session_id stays: it has no content, tells the user what happened, and lets JobModel.create() refuse an address that led to
     the page by a redirect.
     """
     changes = "url = '', message = %s, failure_seen = 1"
-    cursor.execute(f'UPDATE scrape_jobs SET {changes} WHERE session_id = %s', (PAGE_REMOVED, session_id))
+    cursor.execute(f'UPDATE scrape_jobs SET {changes} WHERE session_id = %s', (message, session_id))
     if addresses:
         # Failed and cancelled attempts, by anybody. If the page may not come back, waiting ones end too: their worker gets ClaimLost
         cursor.execute(f"""UPDATE scrape_jobs SET {changes}, status = IF(status = 'cancelled', status, 'failed'), claim_token = NULL, lease_until = NULL
                            WHERE url_hash IN %s AND session_id IS NULL AND (%s OR status IN ('failed', 'cancelled'))""",
-                       (PAGE_REMOVED, tuple(map(url_hash, addresses)), judged))
+                       (message, tuple(map(url_hash, addresses)), judged))
 
 
 def _empty_runs(cursor, session_id):

@@ -16,7 +16,7 @@ from werkzeug.middleware.proxy_fix import ProxyFix
 import app.extensions as extensions
 from app.config import get_config, validate_secret_key
 from app.db_pool import db_pool, get_db_connection
-from app.errors import DatabaseUnavailable, LimitReached, QueueFull
+from app.errors import DatabaseUnavailable, LimitReached, LoginEnded, QueueFull
 from app.extensions import socketio
 from app.middlewares.log_request import RequestLogger
 from app.middlewares.origin_check import register_origin_check
@@ -91,6 +91,10 @@ def create_app(config_class=None):
         answer = jsonify({'success': False, 'error': str(e), 'code': e.code, 'name': e.name, 'limit': e.limit, 'used': e.used,
                           'reset_at': e.reset_at})
         return (answer, 429, {'Retry-After': e.wait}) if e.limit else (answer, 403)
+
+    @app.errorhandler(LoginEnded)
+    def login_ended(e):
+        return error(str(e), 401)
 
     @app.errorhandler(QueueFull)
     def queue_full(e):

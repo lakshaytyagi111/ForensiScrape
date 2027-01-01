@@ -297,7 +297,7 @@ def test_any_user_can_report(client, admin, db, world):
     listing = admin.get('/admin/removed').json['data']
     assert listing['waiting'] == 1 and listing['more'] is False and len(listing['pages']) == 1
     row = listing['pages'][0]
-    assert set(row) == {'id', 'state', 'reason', 'host', 'hidden_by', 'hidden_at', 'decided_by', 'decided_at', 'on_hold'}
+    assert set(row) == {'id', 'state', 'reason', 'host', 'hidden_by', 'hidden_at', 'decided_by', 'decided_at', 'on_hold', 'hold_cases'}
     assert (row['id'], row['state'], row['reason'], row['host'], row['hidden_by'], row['decided_by']) == (world.page, 'hidden', 'report', 'a.test', 'user2', None)
     assert [a['key'] for a in admin.get('/alerts').json['data']['system'] if a['key'] == 'pages_reported'] and 'pages_reported' not in them.get('/alerts').text
     hide(admin, world.page)  # the administrator agrees
@@ -491,7 +491,8 @@ def test_blocking_hides_the_whole_site(admin, db):
     admin.put('/admin/crawler/sites', json={'ids': [add_site(db, 'a.test')], 'status': 'blocked'})
     assert [bool(state(db, p)) for p in pages] == [True, True, True, False, False] and state(db, old)['host'] == 'a.test'
     assert restore(admin, pages[3], pages[0], status=409) == {
-        'success': False, 'error': f'The site of these pages is blocked or on the abuse list: {pages[0]}', 'code': 'site_blocked'}
+        'success': False, 'error': f'The site of these pages is blocked here: {pages[0]}', 'code': 'site_blocked',
+        'reasons': {str(pages[0]): 'site_blocked'}}
     admin.put('/admin/crawler/sites', json={'ids': [1], 'status': 'paused'})
     assert restore(admin, pages[0])['data'] == {'changed': 1}
 
@@ -934,3 +935,76 @@ def test_the_list_of_pages_stays_fast(db):
 def _is_mariadb(db):
     db.execute('SELECT VERSION() AS v')
     return 'maria' in db.fetchone()['v'].lower()
+
+
+# ---- two administrators, lists, and reasons ----
+
+def test_hiding_does_not_undo_what_somebody_else_decided(admin, client, db):
+    pages = [own(1, f'http://p{i}.test/', f'<p>text {i}</p>') for i in range(3)]
+    hide(admin, *pages[:2])
+    restore(admin, pages[0])  # the other administrator, after the list was read
+
+    def send(status, ids, **seen):
+        response = admin.post('/admin/removed/hide', json={'ids': ids, 'seen': {k[1:]: v for k, v in seen.items()}})
+        assert response.status_code == status, response.text
+        return response.json
+    seen = {f'p{pages[0]}': 'hidden', f'p{pages[1]}': 'hidden', f'p{pages[2]}': 'visible'}
+    answer = send(409, pages, **seen)
+    assert answer['code'] == 'changed' and answer['states'] == {str(pages[0]): 'kept'}
+    assert state(db, pages[0])['state'] == 'kept' and state(db, pages[2]) is None  # nothing was hidden
+    send(200, pages, **{**seen, f'p{pages[0]}': 'kept'})
+    assert [state(db, p)['state'] for p in pages] == ['hidden'] * 3
+    restore(admin, pages[0])
+    hide(admin, pages[0])  # without it, as before
+    for bad in ([], 'x', {'999': 'hidden'}, {str(pages[0]): 'gone'}, {str(pages[0]): None}, {str(pages[0]): []}):
+        assert admin.post('/admin/removed/hide', json={'ids': pages, 'seen': bad}).status_code == 400
+
+
+def test_a_refused_restore_says_why(admin, db):
+    pages = [own(1, f'http://{host}/', f'<p>{host}</p>') for host in (onion(1), 'blocked.test', 'fine.test')]
+    hide(admin, *pages)
+    listed(db, onion(1))
+    admin.put('/admin/crawler/sites', json={'ids': [add_site(db, 'blocked.test')], 'status': 'blocked'})
+    answer = restore(admin, *pages, status=409)
+    assert answer['code'] == 'site_blocked' and answer['reasons'] == {str(pages[0]): 'blocklist', str(pages[1]): 'site_blocked'}
+    assert answer['error'] == f'The site of these pages is blocked here: {pages[1]}. The site of these pages is on the abuse list: {pages[0]}'
+    assert restore(admin, pages[0], status=409)['error'] == f'The site of these pages is on the abuse list: {pages[0]}'
+
+
+def test_an_uploaded_list_can_be_removed(admin, db):
+    from app.utils.blocklist import blocklist
+    path = '/admin/crawler/blocklist/upload'
+    assert admin.delete(path).status_code == 404
+    page = own(1, f'http://{onion(1)}/', '<p>x</p>')
+    answer = admin.post(path, json={'text': '\n'.join(md5(onion(i)) for i in (1, 2))}).json['data']
+    assert (answer['uploaded'], answer['onion_refused']) == (2, False) and state(db, page)['state'] == 'hidden'
+    db.execute('UPDATE blocked_hosts SET source = 3 WHERE host_md5 = %s', (bytes.fromhex(md5(onion(2))),))  # Ahmia has it too
+    answer = admin.delete(path).json['data']
+    assert (answer['entries'], answer['ahmia'], answer['uploaded'], answer['onion_refused']) == (1, 1, 0, False)
+    assert blocklist.reason(onion(2)) == 'blocklist' and blocklist.reason(onion(1)) is None
+    assert state(db, page)['state'] == 'hidden' and log(db, 'crawler')[-1] == 'Removed the uploaded abuse list: 2 entries'
+
+    db.execute('DELETE FROM blocked_hosts')
+    admin.post(path, json={'text': md5(onion(3))})
+    assert admin.delete(path).json['data']['onion_refused'] is True  # no list is left, and one is required
+    assert admin.get('/admin/crawler').json['data']['blocklist']['onion_refused'] is True
+    assert admin.post('/scrap/jobs', json={'url': f'http://{onion(5)}/'}).json['code'] == 'blocklist_missing'
+    admin.put('/admin/settings', json={'require_blocklist': False})
+    assert admin.get('/admin/crawler').json['data']['blocklist']['onion_refused'] is False
+
+
+def test_who_holds_a_page(admin, client, db):
+    page, free = own(2, 'http://a.test/', '<p>x</p>'), own(2, 'http://b.test/', '<p>y</p>')
+    cases = []
+    for _ in range(3):
+        case = client(2).post('/cases', json={'title': 'Secret title'}).json['data']['id']
+        for number in (page, free) if not cases else (page,):
+            client(2).post(f'/cases/{case}/items', json={'session_id': number})
+        cases.append(case)
+    client(2).put(f'/cases/{cases[1]}/hold', json={'on': True})
+    admin.put(f'/admin/cases/{cases[2]}/hold', json={'on': True})
+    hide(admin, page, free)
+    answer = admin.get('/admin/removed')
+    assert {p['id']: (p['on_hold'], p['hold_cases']) for p in answer.json['data']['pages']} == {page: (True, cases[1:]), free: (False, [])}
+    assert 'Secret' not in answer.text
+    assert [client(2).get(f'/cases/{case}').json['data']['hold_by'] for case in cases] == [None, 'user2', 'user1']

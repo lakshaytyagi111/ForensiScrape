@@ -4,6 +4,7 @@ from app.db_pool import get_db_connection, transaction
 from app.models.job_model import ClaimLost
 from app.models.log_model import WHO, LogModel
 from app.models.removal_model import RemovalModel
+from app.models.settings_model import require_active
 from app.models.site_model import SiteModel
 from app.utils.blocklist import blocklist
 from app.utils.crawl_rules import KnownPages
@@ -120,8 +121,12 @@ class CrawlModel:
         May raise ScrapeRefused. Returns the session id, or None if nothing was saved: the page has not changed since the last
         visit, or the site shows the same page under another address.
         """
+        # Who approved it may have been deleted since the claim. Not in the transaction: its first read must be one that waits
+        with get_db_connection() as conn, conn.cursor() as cursor:
+            cursor.execute('SELECT approved_by FROM crawl_sites WHERE id = %s', (site['id'],))
+            owner = cursor.fetchone()['approved_by']
         with transaction() as conn, conn.cursor() as cursor:
-            RemovalModel.refuse_saving(cursor, site['approved_by'], page)
+            RemovalModel.refuse_saving(cursor, owner, page)
             CrawlModel.release(site, 0, 'failures = 0, last_error = NULL, last_success_at = NOW()'
                                + (', title = LEFT(%s, 255)' if row['depth'] == 0 else ''),
                                (page.title,) if row['depth'] == 0 else (), cursor)
@@ -134,7 +139,7 @@ class CrawlModel:
                 status, note = 'duplicate', f"Same page as {original['url']}"[:255]
                 links = []  # the original has the same ones
             elif not CrawlModel._is_unchanged(cursor, row, page):
-                session_id = SiteModel.insert_session(cursor, site['approved_by'], None, row['url'], page)
+                session_id = SiteModel.insert_session(cursor, owner, None, row['url'], page)
                 cursor.execute('INSERT INTO crawl_captures (session_id, page_id) VALUES (%s, %s)', (session_id, row['id']))
             cursor.execute(
                 """UPDATE crawl_pages SET status = %s, attempts = 0, last_error = %s, fetched_at = NOW(),
@@ -346,6 +351,7 @@ class CrawlModel:
         if blocklist.reason(host):
             return None
         with transaction() as conn, conn.cursor() as cursor:
+            require_active(cursor, user_id)  # the pages will belong to this user
             cursor.execute("""INSERT IGNORE INTO crawl_sites (host, start_url, status, created_at)
                               VALUES (%s, %s, 'discovered', NOW())""", (host, url))
             cursor.execute('SELECT id, status FROM crawl_sites WHERE host = %s FOR UPDATE', (host,))
@@ -430,6 +436,8 @@ class CrawlModel:
     @staticmethod
     def set_status(user_id, site_ids, status):
         with transaction() as conn, conn.cursor() as cursor:
+            if status == 'approved':
+                require_active(cursor, user_id)  # the pages will belong to this user
             changed = CrawlModel._set_status(cursor, user_id, site_ids, status)
         blocklist.forget()
         return changed

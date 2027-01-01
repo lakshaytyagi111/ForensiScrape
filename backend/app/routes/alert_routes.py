@@ -10,6 +10,7 @@ from app.models.crawl_model import CrawlModel
 from app.models.job_model import JobModel
 from app.models.removal_model import RemovalModel
 from app.models.request_model import RequestModel
+from app.models.settings_model import SettingsModel
 from app.models.watch_model import WatchModel
 from app.routes.admin_routes import Invalid, body, invalid, ok
 from app.services.orchestrator import orchestrator
@@ -27,6 +28,14 @@ def _tor():
     since = extensions.tor_manager.down_since
     if since and time.time() - since > TOR_DOWN_SECONDS:
         yield 'tor_down', 'Tor is not available. Scrapes wait until it works again', int(since)
+
+
+def _pages_expire():
+    """In the day before old pages are deleted, so that everybody can still put theirs into a case"""
+    settings = SettingsModel.get()
+    start = settings['keep_pages_from']
+    if start and start > time.time():
+        yield 'pages_expire', f"Saved pages older than {settings['keep_pages_days']} days will be deleted. Put pages you need into a case", int(start)
 
 
 def _for_admins():
@@ -50,9 +59,9 @@ def _for_admins():
 @alert_bp.route('/alerts')
 @login_required
 def alerts():
-    """Problems are calculated now and never stored, so each disappears by itself"""
+    """Problems are calculated now and never stored, so each disappears by itself. `since` of pages_expire is when it starts"""
     user_id = session['user_id']
-    system = [*_tor(), *(_for_admins() if g.user['role_name'] == 'admin' else ())]
+    system = [*_tor(), *_pages_expire(), *(_for_admins() if g.user['role_name'] == 'admin' else ())]
     jobs, count = JobModel.failures(user_id)
     return ok({'system': [{'key': key, 'message': message, 'since': since} for key, message, since in system],
                'jobs': jobs, 'job_count': count, 'watches': WatchModel.unseen(user_id),

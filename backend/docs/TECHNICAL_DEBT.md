@@ -27,11 +27,11 @@ Severity: HIGH = fix before real use, MEDIUM = plan it, LOW = when nearby.
   `limit` it still returns everything, for older clients.
 - Solution: the same cursor pagination for links and images.
 
-### D7. Nothing is deleted by itself (MEDIUM, OPEN)
-- State: administrators can delete hidden pages permanently since migration 014. They stay in older backups.
-- Impact: pages, jobs and request logs (with IP addresses) grow forever.
-- Solution: retention periods, applied by the maintenance loop, with `deletion_model.remove_content()`. Off unless the operator sets them.
-- Depends on: owner's decision. Evidence may have to be kept.
+### D7. Not everything old can be deleted by itself (LOW, PARTLY DONE)
+- State: since migration 016 operators can set how long saved pages and request logs (with IP addresses) are kept. Off unless they do.
+- Impact: failed scrapes with the address that was tried, chats, and the log of administrators grow forever. A chat goes with its user or when the
+  user deletes it. Deleted data stays in older backups.
+- Solution: a period for failed scrapes, if operators ask for it.
 
 ### D8. One web process (LOW, OPEN)
 - Impact: parsing shares one CPU core with the web server. Until 2026-12-31 crafted pages froze all requests for far longer than the

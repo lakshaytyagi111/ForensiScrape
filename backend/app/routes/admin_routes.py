@@ -6,7 +6,7 @@ from app.middlewares.auth_required import admin_required
 from app.models.crawl_model import STATUSES, CrawlModel
 from app.models.job_model import JobModel
 from app.models.request_model import RequestModel
-from app.models.settings_model import Refused
+from app.models.settings_model import KEEP, Refused
 from app.services.crawler import crawler, in_thread
 from app.utils.blocklist import blocklist, read_list
 from app.utils.crawl_rules import host_of
@@ -20,7 +20,7 @@ SITE_FIELDS = {'max_depth': (0, 10), 'max_pages': (1, 10000), 'delay_seconds': (
 SETTINGS_FIELDS = {'enabled': bool, 'active_from': (0, 23), 'active_to': (0, 23), 'max_requests_per_day': (1, 100000),
                    'stop_terms': 5000}
 DECISION_FIELDS = {'approve': bool, 'note': 500, 'max_pages': SITE_FIELDS['max_pages'], 'max_depth': SITE_FIELDS['max_depth']}
-NULLABLE = ('active_from', 'active_to', 'category', 'notes')
+NULLABLE = ('active_from', 'active_to', 'category', 'notes', *KEEP)
 MAX_URLS = 500
 
 
@@ -36,7 +36,7 @@ def invalid(e):
 @admin_bp.errorhandler(Refused)
 def refused(e):
     """For the blueprints that change users and settings"""
-    answer = {'success': False, 'error': str(e)}
+    answer = {'success': False, 'error': str(e), **e.data}
     return jsonify({**answer, 'code': e.code} if e.code else answer), e.status
 
 
@@ -104,6 +104,15 @@ def upload_blocklist():
     except ValueError as e:
         raise Invalid(str(e)) from None
     blocklist.upload(session['user_id'], hashes)
+    return ok(blocklist.status())
+
+
+@admin_bp.route('/admin/crawler/blocklist/upload', methods=['DELETE'])
+@admin_required
+def remove_uploaded_blocklist():
+    """Pages that were hidden because of it stay hidden. onion_refused in the answer: no list is left, and this installation needs one"""
+    if not blocklist.remove_upload(session['user_id']):
+        return jsonify({'success': False, 'error': 'No list was uploaded'}), 404
     return ok(blocklist.status())
 
 
@@ -195,8 +204,8 @@ def remove_reader(site_id, user_id):
 @admin_bp.route('/admin/crawl-requests')
 @admin_required
 def crawl_requests():
-    """Requests of users that wait for a decision, oldest first. Nothing about the chat"""
-    return ok({'requests': RequestModel.waiting(), 'count': RequestModel.count_waiting()})
+    """Requests of users that wait for a decision, oldest first. Nothing about the chat. crawler_on: an approved site is opened now"""
+    return ok({'requests': RequestModel.waiting(), 'count': RequestModel.count_waiting(), 'crawler_on': RequestModel.crawler_on()})
 
 
 @admin_bp.route('/admin/crawl-requests/<int:request_id>/decision', methods=['POST'])

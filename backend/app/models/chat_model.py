@@ -5,6 +5,7 @@ from app.models.agent_model import without_removed
 from app.models.limit_model import LimitModel
 from app.models.removal_model import RemovalModel
 from app.models.request_model import RequestModel
+from app.models.settings_model import require_active
 
 ACTIVE_PER_USER = 2  # not a setting: more would only wait, because one task runs at a time
 
@@ -27,7 +28,7 @@ class ChatModel:
         data: what the agent needs besides the question.
         """
         with transaction() as conn, conn.cursor() as cursor:
-            cursor.execute('SELECT id FROM users WHERE id = %s FOR UPDATE', (user_id,))  # counts below stay right
+            require_active(cursor, user_id)  # counts below stay right
             cursor.execute('SELECT enabled FROM agent_settings WHERE id = 1')
             if not cursor.fetchone()['enabled']:
                 raise ChatRefused('The agents are switched off. An administrator can start them on the Agents page', 503)

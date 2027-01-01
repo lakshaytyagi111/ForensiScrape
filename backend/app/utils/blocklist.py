@@ -133,8 +133,9 @@ class Blocklist:
     def _replace(self, cursor, hashes, source):
         """The entries of one source. Those of the other one stay"""
         cursor.execute('UPDATE blocked_hosts SET source = source & %s', (AHMIA + UPLOADED - source,))
-        cursor.executemany(f'INSERT INTO blocked_hosts (host_md5, source) VALUES (%s, %s) ON DUPLICATE KEY UPDATE source = source | {source}',
-                           [(h, source) for h in sorted(hashes)])
+        if hashes:
+            cursor.executemany(f'INSERT INTO blocked_hosts (host_md5, source) VALUES (%s, %s) ON DUPLICATE KEY UPDATE source = source | {source}',
+                               [(h, source) for h in sorted(hashes)])
         cursor.execute('DELETE FROM blocked_hosts WHERE source = 0')
 
     def update(self):
@@ -158,6 +159,17 @@ class Blocklist:
             LogModel.add(cursor, user_id, 'crawler', f'Uploaded an abuse list: {len(hashes)} entries')
         self.forget()
         self._hide_pages()
+
+    def remove_upload(self, user_id):
+        """Returns the number of entries it had. Those that Ahmia lists too stay"""
+        with transaction() as conn, conn.cursor() as cursor:
+            cursor.execute(f'SELECT COUNT(*) AS n FROM blocked_hosts WHERE source & {UPLOADED}')
+            entries = cursor.fetchone()['n']
+            if entries:
+                self._replace(cursor, (), UPLOADED)
+                LogModel.add(cursor, user_id, 'crawler', f'Removed the uploaded abuse list: {entries} entries')
+        self.forget()
+        return entries
 
     def update_later(self, user_id):
         """Tor is slow, so do not let the browser wait"""
@@ -206,7 +218,8 @@ class Blocklist:
                                      (SELECT COUNT(*) FROM blocked_hosts WHERE source & 1) AS ahmia,
                                      (SELECT COUNT(*) FROM blocked_hosts WHERE source & 2) AS uploaded, UNIX_TIMESTAMP(blocklist_updated_at) AS updated_at
                               FROM crawler_settings WHERE id = 1""")
-            return {**cursor.fetchone(), 'updating': self.updating, 'problem': self.problem}
+            row = cursor.fetchone()
+        return {**row, 'updating': self.updating, 'problem': self.problem, 'onion_refused': self.missing()}
 
 
 blocklist = Blocklist()

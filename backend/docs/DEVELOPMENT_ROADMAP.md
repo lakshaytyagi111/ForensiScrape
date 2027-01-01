@@ -49,9 +49,10 @@ The larger plan, with agents and OSINT sources, is in `PLATFORM_PROPOSAL.md`. It
 | F20 | Take embedded files out of pages before saving, with honest hashes | COMPLETED (2026-12-31) |
 | F22 | Refuse pictures and other files that are sent as web pages | COMPLETED (2026-12-31) |
 | F21 | Identifiers that others post too are not a strong link between accounts | COMPLETED (2026-12-31) |
-| F23 | Report, hide and restore pages; blocked sites for users too; no return of removed pages | COMPLETED (2026-12-31), backend only |
-| F24 | Permanent deletion by an administrator; cases on hold | COMPLETED (2026-12-31), backend only |
-| F25 | Request scrapes and crawls in the chat, confirmed by the user, crawls approved by an administrator; cancel a scrape | COMPLETED (2026-12-31), backend only |
+| F23 | Report, hide and restore pages; blocked sites for users too; no return of removed pages | COMPLETED (2026-12-31), with the pages in the frontend |
+| F24 | Permanent deletion by an administrator; cases on hold | COMPLETED (2026-12-31), with the pages in the frontend |
+| F25 | Request scrapes and crawls in the chat, confirmed by the user, crawls approved by an administrator; cancel a scrape | COMPLETED (2027-01-02), with the pages in the frontend |
+| F26 | Delete a user: what is private goes, saved pages stay without the name | COMPLETED (2027-01-02), with the pages in the frontend |
 | F11 | AI analysis | NOT STARTED: out of scope by owner's decision |
 | F12 | Image hashing | NOT STARTED: images are not fetched, by owner's decision |
 
@@ -64,7 +65,7 @@ The larger plan, with agents and OSINT sources, is in `PLATFORM_PROPOSAL.md`. It
 | S3 | Store API keys hashed | NOT STARTED: keys open nothing now, and come back hashed after the first release (D3) |
 | S4 | End sessions on password change, deactivation or by an administrator; over sockets too | COMPLETED (2026-12-31) |
 | S5 | Pagination | IN PROGRESS: My Scraps done, large result pages not (D6) |
-| S6 | Retention policy for pages and request logs | BLOCKED: product decision (D7) |
+| S6 | Retention policy for pages and request logs | COMPLETED (2027-01-02), with the pages in the frontend. Off unless the operator sets a period |
 | S7 | Users managed by administrators: setup links, roles, settings of the installation, log of changes | COMPLETED (2026-12-31), with the pages in the frontend |
 | S8 | Limits per user, set by administrators; scraping without an API key | COMPLETED (2026-12-31), with the pages in the frontend. The pages and routes for API keys are removed |
 
