@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { changedText, decisionText, deletePages, getRemoved, isWaiting, reasonText, type RemovedPage } from './removedPages'
+import { changedText, decisionText, deletePages, getRemoved, hidePages, isWaiting, reasonText, type RemovedPage } from './removedPages'
 
 const page = (id: number, part: Partial<RemovedPage> = {}): RemovedPage => ({
-  id, state: 'hidden', reason: 'report', host: 'a.test', hidden_by: 'ben', hidden_at: 1, decided_by: null, decided_at: null, on_hold: false, ...part,
+  id, state: 'hidden', reason: 'report', host: 'a.test', hidden_by: 'ben', hidden_at: 1, decided_by: null, decided_at: null, on_hold: false, hold_cases: [], ...part,
 })
 const decided = { decided_by: 'ann', decided_at: 2 }
 const fetch = vi.fn()
@@ -69,4 +69,10 @@ it('does not send a changed number by itself', async () => {
 it('passes other refusals on', async () => {
   fetch.mockImplementationOnce(answer(409, { error: 'A case on hold uses these pages: 1', code: 'on_hold' }))
   await expect(deletePages([1], 1)).rejects.toMatchObject({ code: 'on_hold' })
+})
+
+it('says which state was on the screen when pages are hidden', async () => {
+  fetch.mockImplementation(answer(200, { data: { changed: 3 } }))
+  expect(await hidePages([page(1), page(2, { state: 'kept' })])).toBe(3)
+  expect(sent()).toEqual([['/api/admin/removed/hide', { ids: [1, 2], seen: { 1: 'hidden', 2: 'kept' } }]])
 })

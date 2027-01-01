@@ -49,6 +49,16 @@ On Windows the log files are in `backend\.local\logs`. The file that ends in `.e
 | The computer may be short of memory | Close other programs and ask again |
 | It does not find something you saw | Name the page number. Check under **My Scraps** that *you* saved this page |
 
+## Scrape and crawl requests in the chat
+
+| Message | What it means |
+|---|---|
+| Scraping from the chat is switched off here | Use the page **Start Scrap**. An administrator can [change it](../admin/settings.md) |
+| An administrator has paused or blocked this site | The crawler may not visit it. Ask them if you need it |
+| This request has expired | Nothing was opened. Press **Ask again** |
+| At most … pages are allowed now | An administrator lowered the number after your request. Press **Make a new request** |
+| You have 10 open crawl requests | Withdraw one, or wait for a decision |
+
 ## Accounts
 
 | Problem | What to do |

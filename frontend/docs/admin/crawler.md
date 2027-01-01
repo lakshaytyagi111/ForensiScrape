@@ -17,7 +17,8 @@ addresses for you to review. It is off until you press **Start**.
 
 - one MD5 hash of an onion address per line, as Ahmia publishes it, at most 400,000 lines. Never upload readable addresses: such a file is refused;
 - it replaces the file uploaded before, not the list from Ahmia. Both are used together;
-- an uploaded list can be replaced but not removed.
+- **Remove the uploaded list** takes it away again. Entries that Ahmia lists too stay blocked, and pages hidden because of it stay hidden. If no other
+  list is loaded, no onion site is opened until you load one, unless you changed that in the [settings](settings.md).
 
 Saved pages of sites on a new list are [hidden](hidden-pages.md) at once.
 
@@ -32,6 +33,20 @@ the box, each with its reason below.
 | approved | Is visited |
 | paused | Stopped by you, or after repeated failures |
 | blocked | Is never visited, by scrapes of users neither. Its saved pages are [hidden](hidden-pages.md) |
+
+## Requests of users
+
+Users can ask for a crawl in the [chat](../using/chat.md). It waits under **Administration**, **Crawl requests**, and an alert tells all administrators. You
+see the name, the address and the numbers, never the chat.
+
+- **Read the whole address.** You can change the number of pages and the link depth, and add a note that the user can read.
+- **If you approve, the user can read all pages the crawler saved of this site, earlier ones included**, but not pages that only another user scraped.
+- While the crawler is stopped, approved sites wait. The list and the card of the user say so.
+- If the site is approved already, its settings stay as they are. If it is paused or blocked, change that first.
+- If you lowered the most pages for users meanwhile, the app asks you to enter a number.
+
+To take the access away again, open the site in the directory and press **Take access away** beside the name. It also ends when the site is blocked or the
+account is deactivated. Who may ask at all is in the [settings](settings.md).
 
 ## Limits for each site
 
@@ -48,7 +63,7 @@ A site gets one request at a time. If it is slow, the crawler waits longer by it
 
 ## Good to know
 
-- Pages from the crawler belong to the administrator who approved the site. Only that person's chat can read them.
+- Pages from the crawler belong to the administrator who approved the site. Only that person's chat can read them, and that of users whose request for the site was approved.
 - The crawler never logs in, sends forms, solves captchas or follows a redirect to another site.
 - **Activity** shows who changed what.
 - Never approve a site only because it was found. Read its name and link text first.

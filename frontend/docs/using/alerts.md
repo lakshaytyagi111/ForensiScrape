@@ -10,9 +10,11 @@ A bar under the header shows them on every page. You cannot dismiss them: they d
 | Message | Who sees it | What to do |
 |---|---|---|
 | Tor is not available | everybody | Nothing. Waiting scrapes go on when Tor works again; then the app says so for a moment. If it lasts, tell the operator |
+| Saved pages older than … days will be deleted | everybody, in the day before it starts | Put the pages you need into a [case](cases.md) |
 | Sites were paused after repeated failures | administrators | Open the [crawler](../admin/crawler.md), check the sites and start them again |
 | A problem of the agents, such as a missing model | administrators | Open **Agents**. See [Problems and solutions](../help/troubleshooting.md) |
 | Reported pages wait for your decision | administrators | Open [Hidden pages](../admin/hidden-pages.md) and decide |
+| Crawl requests wait for a decision | administrators | Open **Administration**, **Crawl requests**. See [The crawler](../admin/crawler.md) |
 | The abuse list is not loaded | administrators | Load it on the **Crawler** page. Until then no onion site is opened |
 | The app does not answer | everybody | Check your connection. On your own computer, start it again (on Windows: double-click `start.cmd`) |
 
@@ -27,6 +29,10 @@ Only you see them, with address, reason and time. If you watched a scrape fail o
 - Starting the same address again removes its older failure too.
 
 The newest 20 are listed. After dismissing them the next ones appear.
+
+## Your crawl requests
+
+You are told when an administrator approved or declined a [crawl you asked for](chat.md). **Open the chat** leads to it. The alert ends when the card was on your screen.
 
 ## Your watches
 

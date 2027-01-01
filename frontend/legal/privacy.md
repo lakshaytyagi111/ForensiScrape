@@ -1,6 +1,6 @@
 # Privacy
 
-Last changed: 30 December 2026
+Last changed: 2 January 2027
 
 This page explains what this installation of ForensiScrape stores about you and about others. It is run by {{operator}}, who is
 responsible for the data.
@@ -9,12 +9,13 @@ responsible for the data.
 
 | Data | Why | How long |
 |---|---|---|
-| Username, e-mail address, password as a bcrypt hash, role, date of registration | Your account | Until the operator removes it |
+| Username, e-mail address, password as a bcrypt hash, role, date of registration | Your account | Until the operator deletes the account |
 | API keys | From older versions. No longer needed for scrapes. Stored in readable form | A key works for 30 days. The entry stays |
 | Gemini key, if you enter one | Stored encrypted. Not used or sent anywhere at present | Until the operator removes it |
-| Your scrapes: address, time, result | So that you can find them again | No automatic deletion |
+| Your scrapes: address, time, result | So that you can find them again | Saved pages: see the top of this page. Failed scrapes: no automatic deletion |
 | Chats, cases and watches | Your work | Until you delete them |
-| Request log: account, IP address, browser name, function called, time, result | Security and finding faults | No automatic deletion |
+| Scrapes and crawls you ask for in a chat: address, numbers, the decision of an administrator | To confirm them, and to approve a crawl | Until you delete the chat. Expired ones are deleted after 7 days |
+| Request log: account, IP address, browser name, function called, time, result | Security and finding faults | See the top of this page |
 
 Administrators' changes to users, settings, the crawler and the agents are logged with their name.
 
@@ -28,6 +29,7 @@ unless an administrator approves it.
 
 - **Saved pages are shared.** Any logged-in user can open one if they know its number and address, and they can appear in others' lists of related sites.
 - **Chats, cases and watches** are shown only to you, not to administrators in the app.
+- **If you ask for a crawl**, administrators see your name, the address and the numbers, not the chat.
 - **Whoever has access to the server or its database** can read everything except passwords and encrypted keys.
 
 ## Where data goes
@@ -49,7 +51,8 @@ All of this is needed for the app to work, so there is no cookie banner.
 ## Your choices
 
 You can change your name and e-mail address in your profile, and delete chats, cases and watches. For anything else, such as a copy of
-your data or its deletion, contact the operator. An account with saved pages can be closed, but its pages may be kept as evidence.
+your data or its deletion, contact the operator. If the operator deletes your account, your chats, cases and watches are deleted too.
+Your saved pages stay without your name, and the logs and older backups can still name you.
 Depending on where you live, the law may give you further rights, including the right to complain to a data protection authority.
 
 This also applies if you never used this app but think that a saved page contains data about you.

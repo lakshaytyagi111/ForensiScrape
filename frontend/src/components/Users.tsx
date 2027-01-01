@@ -8,8 +8,10 @@ import api, { ApiError } from '../services/api'
 import { changesOf, getSettings } from '../services/installSettings'
 import { draftsOf, LIMITS, ownOf, valuesOf, valueText } from '../services/limits'
 import type { LimitDrafts, OwnLimits } from '../services/limits'
+import { deleteUser, type UserDeletion } from '../services/deleteUser'
 import { askBeforeLeaving } from '../services/unsaved'
 import AppLink from './AppLink'
+import DeleteUser from './DeleteUser'
 import LoadFailed from './LoadFailed'
 import LongList from './LongList'
 import OperatorForm from './OperatorForm'
@@ -33,6 +35,8 @@ export default function Users({ self }: { self: number }) {
   const [search, setSearch] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [message, setMessage] = useState('')
+  const [heldCases, setHeldCases] = useState(false) // the error is about cases on hold
+  const [deleting, setDeleting] = useState<{ id: number; first: UserDeletion } | null>(null)
   const busy = useRef(false)
   const heading = useRef<HTMLHeadingElement>(null)
   const list = useRef<HTMLDivElement>(null)
@@ -45,6 +49,14 @@ export default function Users({ self }: { self: number }) {
     ? `Leave this page? The setup link for ${names} is not shown again.${dirty ? ' The changed limits are not saved either.' : ''}`
     : dirty ? 'Leave without saving the limits?' : null
   useEffect(() => (question ? askBeforeLeaving(question) : undefined), [question])
+
+  // A deleted user disappears by itself
+  const waiting = users?.some(user => user.deleting) ?? false
+  useEffect(() => {
+    if (!waiting) return
+    const timer = setInterval(reload, 5000)
+    return () => clearInterval(timer)
+  }, [waiting, reload])
 
   const openLimits = (user: Account) => {
     if (dirty && !window.confirm('Close this form without saving the limits?')) return
@@ -65,16 +77,22 @@ export default function Users({ self }: { self: number }) {
     if (busy.current || (question && !window.confirm(question))) return
     busy.current = true
     setError(null)
+    setHeldCases(false)
     setMessage('')
     try {
       await change()
       setMessage(done)
     } catch (e) {
       setError((e as Error).message)
+      setHeldCases(e instanceof ApiError && e.code === 'on_hold')
     }
     await reload()
     busy.current = false
   }
+  const askToDelete = (user: Account) => act(null, async () => {
+    const first = await deleteUser(user.id)
+    if (first) setDeleting({ id: user.id, first })
+  }, '')
   const put = (user: Account, changes: { role?: string; is_active?: boolean }) => api.put(`/api/admin/users/${user.id}`, changes)
   const forget = (id: number) => setLinks(old => old.filter(link => link.id !== id))
 
@@ -94,7 +112,11 @@ export default function Users({ self }: { self: number }) {
             <h2 ref={heading} tabIndex={-1} className="text-lg font-semibold outline-none">Users{users && ` (${users.length})`}</h2>
             <Input className="w-56 sm:ml-auto" aria-label="Search users" placeholder="Search name or email" value={search} onChange={e => setSearch(e.target.value)} />
           </div>
-          {error && <p role="alert" className="text-sm text-danger">{error}</p>}
+          {error && (
+            <p role="alert" className="text-sm text-danger">
+              {error}{heldCases && <>. <AppLink className="underline" href="/admin/cases">Open the cases</AppLink></>}
+            </p>
+          )}
           <p role="status" className="text-sm empty:hidden">{message}</p>
           {failure !== null && <LoadFailed what="the users" error={failure} onRetry={reload} />}
           {!users && failure === null && <p className="text-sm text-muted-foreground">Loading…</p>}
@@ -121,6 +143,7 @@ export default function Users({ self }: { self: number }) {
                       const { data } = await api.post(`/api/admin/users/${user.id}/link`)
                       showLink({ ...data, username: user.username })
                     }, '')}
+                    onDelete={() => askToDelete(user)}
                     onEnd={() => act(QUESTIONS.endSessions(user), () => api.post(`/api/admin/users/${user.id}/end-sessions`), `All sessions of ${user.username} have ended.`)}
                   />
                 ))}
@@ -129,13 +152,24 @@ export default function Users({ self }: { self: number }) {
           </LongList>
         </CardContent>
       </Card>
+      {deleting && (
+        <DeleteUser {...deleting} onClose={() => setDeleting(null)}
+          onDone={() => {
+            const { id, first } = deleting
+            setDeleting(null)
+            forget(id)
+            if (editing?.id === id) setEditing(null)
+            act(null, async () => {}, `${first.username} is being deleted, and cannot log in any more. The name disappears from the list when it is finished.`)
+          }}
+          onRefused={e => { setDeleting(null); act(null, () => Promise.reject(e), '') }} />
+      )}
     </div>
   )
 }
 
-type RowProps = { user: Account; isSelf: boolean; limits: ReactNode; onLimits: () => void; onRole: () => void; onActive: () => void; onLink: () => void; onEnd: () => void }
+type RowProps = { user: Account; isSelf: boolean; limits: ReactNode; onLimits: () => void; onRole: () => void; onActive: () => void; onLink: () => void; onEnd: () => void; onDelete: () => void }
 
-function Row({ user, isSelf, limits, onLimits, onRole, onActive, onLink, onEnd }: RowProps) {
+function Row({ user, isSelf, limits, onLimits, onRole, onActive, onLink, onEnd, onDelete }: RowProps) {
   const login = loginState(user)
   const own = user.limits.filter(limit => limit.own !== 'default')
   return (
@@ -155,17 +189,20 @@ function Row({ user, isSelf, limits, onLimits, onRole, onActive, onLink, onEnd }
           are in your <AppLink className="underline" href="/profile">profile</AppLink>; another administrator can change the rest.
         </p>
       )}
-      {/* The first ones always exist, so the focus stays on them after a change */}
-      <div className="flex flex-wrap gap-2">
-        {!isSelf && <>
-          <Button size="sm" variant="outline" onClick={onRole}>{user.role === 'admin' ? 'Remove admin role' : 'Make admin'}<Of user={user} /></Button>
-          <Button size="sm" variant="outline" onClick={onActive}>{user.is_active ? 'Deactivate' : 'Activate'}<Of user={user} /></Button>
-          {user.is_active && <Button size="sm" variant="outline" onClick={onLink}>New setup link<Of user={user} /></Button>}
-          {user.is_active && user.has_password && <Button size="sm" variant="outline" onClick={onEnd}>End sessions<Of user={user} /></Button>}
-        </>}
-        <Button size="sm" variant="outline" id={`limits-${user.id}`} aria-expanded={limits !== null} onClick={onLimits}>Limits<Of user={user} /></Button>
-      </div>
-      {limits}
+      {!user.deleting && <>
+        {/* The first ones always exist, so the focus stays on them after a change */}
+        <div className="flex flex-wrap gap-2">
+          {!isSelf && <>
+            <Button size="sm" variant="outline" onClick={onRole}>{user.role === 'admin' ? 'Remove admin role' : 'Make admin'}<Of user={user} /></Button>
+            <Button size="sm" variant="outline" onClick={onActive}>{user.is_active ? 'Deactivate' : 'Activate'}<Of user={user} /></Button>
+            {user.is_active && <Button size="sm" variant="outline" onClick={onLink}>New setup link<Of user={user} /></Button>}
+            {user.is_active && user.has_password && <Button size="sm" variant="outline" onClick={onEnd}>End sessions<Of user={user} /></Button>}
+          </>}
+          {!isSelf && <Button size="sm" variant="outline" onClick={onDelete}>Delete…<Of user={user} /></Button>}
+          <Button size="sm" variant="outline" id={`limits-${user.id}`} aria-expanded={limits !== null} onClick={onLimits}>Limits<Of user={user} /></Button>
+        </div>
+        {limits}
+      </>}
     </li>
   )
 }

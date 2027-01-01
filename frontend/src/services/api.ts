@@ -90,5 +90,5 @@ export default {
   get: (p: string) => request(p),
   post: (p: string, body: unknown = {}) => request(p, { method: 'POST', body: JSON.stringify(body) }),
   put: (p: string, body: unknown) => request(p, { method: 'PUT', body: JSON.stringify(body) }),
-  del: (p: string) => request(p, { method: 'DELETE' }),
+  del: (p: string, body?: unknown) => request(p, { method: 'DELETE', ...(body !== undefined && { body: JSON.stringify(body) }) }),
 }

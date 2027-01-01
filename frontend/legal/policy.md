@@ -1,6 +1,6 @@
 # Acceptable use policy
 
-Last changed: 30 December 2026
+Last changed: 2 January 2027
 
 This policy applies to everyone who uses this installation of ForensiScrape. It is run by {{operator}}.
 
@@ -16,7 +16,7 @@ and rules that apply to you, and for having any permission you need.
 - Attack or overload a site, get around a login or another protection, or use someone else's account
 - Stalk, threaten, expose or harass people, or try to reveal the identity of private persons without a lawful reason
 - Get around the abuse list, the stop terms or the limits of the crawler
-- Use another person's account or API key, or read data that is not meant for you
+- Use another person's account, or read data that is not meant for you
 
 ## If you find abuse material
 
@@ -31,7 +31,7 @@ only what you need, and share it only with those who need it.
 
 ## Your account
 
-Keep your password and API keys secret, and tell the operator if someone else may have them. The operator may limit or close
+Keep your password secret, and tell the operator if someone else may have it. The operator may limit or close
 an account that breaks this policy, and must follow the law if an authority demands information.
 
 ## No guarantee

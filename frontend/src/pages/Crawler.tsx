@@ -59,14 +59,16 @@ const STATES: Record<State, { label: string; color: string }> = {
 }
 const TABS: Status[] = ['discovered', 'approved', 'paused', 'blocked']
 const getOverview = async (): Promise<Overview> => (await api.get('/api/admin/crawler')).data
+/** ?status=paused&q=host opens the list there */
+const query = () => new URLSearchParams(window.location.search)
 const field = 'w-full rounded-md border border-input bg-background px-3 py-2 text-sm'
 const time = (seconds: number) => new Date(seconds * 1000).toLocaleString()
 
 export default function Crawler() {
   const { data: overview, error: failure, reload: reloadOverview } = useLoad(getOverview, 4000)
   const [error, setError] = useState<string | null>(null)
-  const [tab, setTab] = useState<Status>('approved')
-  const [search, setSearch] = useState('')
+  const [tab, setTab] = useState<Status>(() => TABS.find(status => status === query().get('status')) ?? 'approved')
+  const [search, setSearch] = useState(() => query().get('q') ?? '')
   const [offset, setOffset] = useState(0)
   const [selected, setSelected] = useState<number[]>([])
   const [open, setOpen] = useState<number | null>(null)
@@ -136,7 +138,7 @@ export default function Crawler() {
       {error && <p role="alert" className="text-sm text-danger">{error}</p>}
       {failure !== null && <LoadFailed what="the current state" error={failure} onRetry={reloadOverview} />}
 
-      <AbuseList list={overview.blocklist} onLoad={() => act(() => api.post('/api/admin/crawler/blocklist'))} onUploaded={reloadOverview} />
+      <AbuseList list={overview.blocklist} onLoad={() => act(() => api.post('/api/admin/crawler/blocklist'))} onChanged={reloadOverview} />
       <Card>
         <CardContent className="p-5 flex flex-wrap items-center gap-x-8 gap-y-3 text-sm">
           <div className="flex items-center gap-2 font-medium">

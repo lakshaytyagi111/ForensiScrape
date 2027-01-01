@@ -25,13 +25,29 @@ and make the link there.
 | Activate | Login works again. An account without a password needs a new link |
 | New setup link | For a forgotten password. **The old password and all sessions end at once**, not when the link is used |
 | End sessions | Logs the person out everywhere, for example after a lost laptop. The password stays |
+| Delete | Deletes the account for good, see below |
 | Limits | How much this person may scrape and ask, see below |
 
-The list shows who has not chosen a password yet, and whether their link has expired. An account cannot be deleted yet.
+The list shows who has not chosen a password yet, and whether their link has expired.
 
 Of your own account you can change only the limits in this list, so that one administrator always remains. Your name and password are in your **Profile**.
 
 `LEA` is a role of older versions. Such accounts keep it, but it cannot be given any more.
+
+## Delete a user
+
+**This cannot be undone or stopped.** If the person may come back, or you only want to keep them out, press **Deactivate** instead.
+
+1. Press **Delete** beside the name. The app says how many cases, chats and saved pages the user has. Nothing is deleted yet.
+2. Type the username and press **Delete for good**.
+
+| | |
+|---|---|
+| At once | The person is logged out everywhere and cannot log in. Their chats, cases, watches, open requests, waiting scrapes, own limits and setup links are deleted |
+| In the background | Their saved pages stay for the others, under the name `(deleted)`. Pages and sites of the crawler go to an administrator. Then the user disappears from the list |
+| What stays | The username in the admin log, their entries in the request log, and everything in your backups. You can let the [request log](settings.md) be deleted after some time |
+
+**A user who owns a [case on hold](hidden-pages.md) cannot be deleted.** Lift the hold first, or deactivate the user.
 
 ## Limits for one user
 

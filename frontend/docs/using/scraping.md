@@ -7,6 +7,8 @@ under **My Scraps**. If it fails while you are away, you get an [alert](alerts.m
 
 - If someone scraped the same address in the last 24 hours, you get that result at once. Tick **Scrape again even if a recent result exists** to fetch it anew.
 - A failed visit is tried again by itself, up to 3 times.
+- **Cancel** stops a scrape that waits or runs. Nothing is saved. If the site was contacted already, it still counts toward your limits.
+- You can also scrape from the [chat](chat.md).
 - Only web pages are saved. Pictures and other files are listed by address but never downloaded.
 - Addresses inside your own network, old onion addresses (version 2) and sites on the abuse list or blocked by an administrator are refused.
 - A page with a term that the operator excluded in its title or headings is not saved. A page that was [reported](results.md) is not saved again.

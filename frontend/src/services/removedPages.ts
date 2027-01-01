@@ -14,6 +14,8 @@ export type RemovedPage = {
   decided_at: number | null
   /** A case on hold uses it, so it cannot be deleted */
   on_hold: boolean
+  /** The numbers of these cases */
+  hold_cases: number[]
 }
 type Answer = { pages: RemovedPage[]; more: boolean; waiting: number }
 
@@ -53,6 +55,20 @@ export function decisionText({ state, reason, decided_by }: RemovedPage) {
   if (!decided_by || (state === 'hidden' && reason === 'admin')) return '' // reasonText has said it
   return state === 'kept' ? `Shown again${by}` : `Kept hidden${by}`
 }
+
+/**
+ * Hide pages, or decide that they stay hidden. The server refuses it if one of them is not in the state that was on the screen.
+ * Returns the number of pages, copies included.
+ */
+export const hidePages = async (pages: RemovedPage[]): Promise<number> => (await api.post('/api/admin/removed/hide', {
+  ids: pages.map(page => page.id),
+  seen: Object.fromEntries(pages.map(page => [page.id, page.state])),
+})).data.changed
+
+/** Why a page cannot be shown again */
+export const notRestoredText = (id: number, reason: string | undefined) => reason === 'blocklist'
+  ? `Page ${id} cannot be shown: its site is on the abuse list.`
+  : `Page ${id} cannot be shown: its site is blocked. Unblock the site on the Crawler page first.`
 
 export const pagesText = (n: number) => (n === 1 ? '1 page' : `${n.toLocaleString()} pages`)
 

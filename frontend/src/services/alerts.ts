@@ -2,18 +2,20 @@ import api, { ApiError } from './api'
 
 /** Answer of GET /alerts. Times are seconds since 1970 */
 export type Alerts = {
-  /** Calculated for each answer: a problem that is over is simply missing */
+  /** Calculated for each answer: a problem that is over is simply missing. `since` of pages_expire is when it starts */
   system: { key: string; message: string; since: number | null }[]
   /** The newest failed scrapes of this user. `job_count` counts all of them */
   jobs: { id: string; url: string; message: string | null; failed_at: number }[]
   job_count: number
+  /** Crawl requests of this user that an administrator decided, until the chat showed it */
+  requests: { id: number; chat_id: number; host: string | null; status: 'approved' | 'declined' }[]
   /** New results of watches */
   watches: number
 }
 
 const POLL_MS = 15000
 
-export const countOf = (alerts: Alerts | null) => (alerts ? alerts.system.length + alerts.job_count + alerts.watches : 0)
+export const countOf = (alerts: Alerts | null) => (alerts ? alerts.system.length + alerts.job_count + alerts.watches + alerts.requests.length : 0)
 
 let askNow: (() => void) | null = null
 

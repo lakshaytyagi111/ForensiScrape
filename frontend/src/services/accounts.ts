@@ -8,6 +8,8 @@ export type Account = {
   role: string
   is_active: boolean
   has_password: boolean
+  /** An administrator deleted it. It disappears once its pages are handed over, and nothing can be changed any more */
+  deleting: boolean
   /** Can lie in the past: an unused link stays in the list */
   link_expires_at: number | null
   created_at: number
@@ -16,6 +18,7 @@ export type Account = {
 
 /** What an administrator should know about the login of this account. `until`: seconds since 1970 */
 export function loginState(a: Account, now = Date.now() / 1000): { text: string; until?: number } | null {
+  if (a.deleting) return { text: 'Being deleted. This cannot be stopped' }
   if (!a.is_active) return { text: 'Deactivated' }
   const link = a.link_expires_at
   if (a.has_password) return link !== null && link > now ? { text: 'Unused setup link until', until: link } : null

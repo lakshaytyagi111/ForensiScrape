@@ -3,6 +3,8 @@ import api from '../services/api'
 import ErrorPage from './ErrorPage'
 import type { ScrapSession } from '../services/types'
 import { cleanTitle, hostOf } from '../services/utils'
+import { getAbout } from '../services/about'
+import { useLoad } from '../hooks/useLoad'
 import AddressWarning from '../components/AddressWarning'
 import CopyButton from '../components/CopyButton'
 import { Card, CardContent } from '../components/ui/card'
@@ -40,6 +42,7 @@ export default function MyScraps() {
   const [nextBefore, setNextBefore] = useState<number | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [failure, setFailure] = useState<unknown>(null)
+  const { data: about } = useLoad(getAbout)
 
   const loadMore = () => {
     setError(null)
@@ -73,6 +76,7 @@ export default function MyScraps() {
         <p className="text-sm text-muted-foreground mt-1">
           Overview of all completed scraping jobs
         </p>
+        {about?.keep_pages_days && <p className="text-sm text-muted-foreground">Pages older than {about.keep_pages_days} days are deleted, except pages in a case.</p>}
         <label className="mt-3 flex items-center gap-2 text-sm">
           <input type="checkbox" checked={showAll} onChange={e => setShowAll(e.target.checked)} />
           Show earlier scrapes of the same address

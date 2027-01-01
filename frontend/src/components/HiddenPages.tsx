@@ -3,7 +3,7 @@ import { useLoad } from '../hooks/useLoad'
 import ErrorPage from '../pages/ErrorPage'
 import { refreshAlerts } from '../services/alerts'
 import api, { ApiError } from '../services/api'
-import { changedText, decisionText, deletePages, FILTERS, getRemoved, pagesText, PER_PAGE, reasonText } from '../services/removedPages'
+import { changedText, decisionText, deletePages, FILTERS, getRemoved, hidePages, notRestoredText, pagesText, PER_PAGE, reasonText } from '../services/removedPages'
 import type { Deletion, Filter, RemovedPage } from '../services/removedPages'
 import AppLink from './AppLink'
 import ConfirmDialog from './ConfirmDialog'
@@ -60,7 +60,7 @@ export default function HiddenPages() {
   const refused = async (e: unknown) => {
     const { message: why, code } = e as ApiError
     setMessage('')
-    setError(code === 'on_hold' ? `Nothing was deleted. ${why}. Lift the hold first, or remove them from your selection.` : why)
+    setError(code === 'changed' ? `Nothing was changed. ${why}. The list is up to date now.` : code === 'on_hold' ? `Nothing was deleted. ${why}. Lift the hold first, or remove them from your selection.` : why)
     await reload()
   }
   /** For buttons without a dialog */
@@ -75,8 +75,7 @@ export default function HiddenPages() {
     busy.current = false
   }
   const hide = (ids: number[], one: string, many: string) => run(async () => {
-    const { changed } = (await api.post('/api/admin/removed/hide', { ids })).data
-    await finish(changedText(ids, changed, one, many))
+    await finish(changedText(ids, await hidePages(pages.filter(page => ids.includes(page.id))), one, many))
   })
   const keepHidden = (ids: number[]) => hide(ids, 'stays hidden', 'stay hidden')
   const restore = async ({ id }: RemovedPage) => {
@@ -87,7 +86,7 @@ export default function HiddenPages() {
         : `Another administrator has already decided about page ${id}. The list is up to date now.`)
     } catch (e) {
       if (!(e instanceof ApiError) || e.code !== 'site_blocked') throw e
-      throw new Error(`Page ${id} cannot be shown: its site is blocked or on the abuse list. If it is blocked, unblock the site on the Crawler page first.`, { cause: e })
+      throw new Error(notRestoredText(id, (e.data as { reasons?: Record<string, string> }).reasons?.[id]), { cause: e })
     }
   }
   const deleted = async (count: number) => {
@@ -200,7 +199,7 @@ function Row({ page, selected, onSelect, onKeep, onHide, onRestore, onDelete }: 
         <p className="text-xs text-muted-foreground">{reasonText(page)} · {time(page.hidden_at)}</p>
         {decision && <p className="text-xs text-muted-foreground">{decision}{page.decided_at !== null && ` · ${time(page.decided_at)}`}</p>}
         {page.state === 'deleting' && <p>Waiting to be deleted. This cannot be stopped.</p>}
-        {page.state === 'hidden' && page.on_hold && <p>Cannot be deleted while a case on hold uses it.</p>}
+        {page.state === 'hidden' && page.on_hold && <p>Cannot be deleted while a case on hold uses it: {page.hold_cases.join(', ')}.</p>}
         <div className="flex flex-wrap gap-2 empty:hidden">
           {page.state === 'hidden' && <>
             {onKeep && <Button size="sm" variant="outline" onClick={onKeep}>Keep hidden{of}</Button>}

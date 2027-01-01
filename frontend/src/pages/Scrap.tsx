@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import AppLink from "../components/AppLink";
 import LimitUsage from "../components/LimitUsage";
 import LongList from "../components/LongList";
@@ -27,6 +27,7 @@ export default function Scrap() {
   const [forceRefresh, setForceRefresh] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const job = useScrapeJob();
+  const startButton = useRef<HTMLButtonElement>(null);
   const error = formError || job.error;
 
   /* ---------------- Render helpers ---------------- */
@@ -259,12 +260,16 @@ export default function Scrap() {
           />
 
           <button
+            ref={startButton}
             type="submit"
             aria-disabled={job.busy}
             className="rounded-md bg-primary text-primary-foreground px-4 py-2 hover:opacity-90 aria-disabled:opacity-50 aria-disabled:cursor-not-allowed"
           >
             {job.busy ? "Processing…" : "Start"}
           </button>
+          {job.canCancel && (
+            <Button type="button" variant="outline" className="h-auto min-h-9" onClick={async () => { if (await job.cancel()) startButton.current?.focus(); }}>Cancel</Button>
+          )}
         </div>
 
         <label className="flex items-center gap-2 text-sm text-muted-foreground">
@@ -288,7 +293,7 @@ export default function Scrap() {
       )}
 
       {/* Always there, or a screen reader would not say the end. The box below shows it to the others */}
-      <div role="status" className={job.busy ? "flex items-center gap-3 text-sm text-muted-foreground" : "sr-only"}>
+      <div role="status" className={job.busy ? "flex items-center gap-3 text-sm text-muted-foreground" : job.cancelled ? "text-sm" : "sr-only"}>
         {job.busy && (
           <>
             <div className="motion-safe:animate-spin w-4 h-4 border-2 border-current border-t-transparent rounded-full" />
@@ -297,6 +302,7 @@ export default function Scrap() {
               : job.message || "Waiting for the server…"}
           </>
         )}
+        {!job.busy && job.cancelled && "Cancelled. Nothing was saved."}
         {!job.busy && job.result && `Finished. Saved as page ${job.result.session_id}.`}
       </div>
 

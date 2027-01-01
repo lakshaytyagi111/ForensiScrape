@@ -63,8 +63,8 @@ one. Keep the old folder until you are sure. It holds private data, so delete it
 ## Remove data
 
 Chats, cases and watches can be deleted in the app, except cases on hold. An administrator can delete saved pages for good once they are hidden: see
-[Hidden pages](hidden-pages.md), also for what stays. **Accounts and the request log cannot be deleted**: there is no function for it. Someone with access to
-the database has to do it. Nothing is deleted after a certain time.
+[Hidden pages](hidden-pages.md), also for what stays. An administrator can also [delete a user](users.md). Old saved pages and entries of the request log are deleted
+automatically only if you set that in the [settings](settings.md). The admin log always stays.
 
 To start again with nothing, stop the app, make a backup if you need one, and delete `.local\data`,
 `.local\db-root-password.txt` and `.env` in the `backend` folder, always all three. Then run `start.cmd` again. **This removes all accounts and saved pages.**

@@ -55,6 +55,7 @@ export function useScrapeJob() {
   const [result, setResult] = useState<ScrapeResult | null>(null)
   const [reused, setReused] = useState(false)
   const [starting, setStarting] = useState(false)
+  const [cancelled, setCancelled] = useState(false)
   const [failedId, setFailedId] = useState<string | null>(null)
 
   useEffect(() => {
@@ -86,6 +87,9 @@ export function useScrapeJob() {
           setResult(page)
           setReused(Boolean(job.reused))
           finish(null)
+        } else if (job.status === 'cancelled') { // here, in another tab, or in the chat
+          setCancelled(true)
+          finish(null)
         } else if (job.status === 'failed') {
           setFailedId(jobId)
           finish(job.message || 'The scrape failed')
@@ -108,7 +112,7 @@ export function useScrapeJob() {
     const unwatch = watchJob(jobId, update => {
       if (stopped) return
       setMessage(update.message)
-      if (update.status === 'done' || update.status === 'failed') check()
+      if (update.status === 'done' || update.status === 'failed' || update.status === 'cancelled') check()
     })
     check()
     return () => {
@@ -135,6 +139,7 @@ export function useScrapeJob() {
     setStarting(true)
     setError(null)
     setResult(null)
+    setCancelled(false)
     setFailedId(null)
     setMessage('Starting…')
     try {
@@ -152,5 +157,22 @@ export function useScrapeJob() {
     }
   }, [])
 
-  return { start, starting, busy: starting || jobId !== null, message, offline, error, result, reused }
+  /** Stops it on the server. If it ended before, the next check shows how. Returns whether it was stopped */
+  const cancel = useCallback(async () => {
+    if (!jobId) return false
+    setError(null)
+    try {
+      const { status } = (await api.post(`/api/scrap/jobs/${jobId}/cancel`)).data
+      if (status !== 'cancelled') return false
+      remember(null)
+      setCancelled(true)
+      setJobId(null)
+      return true
+    } catch (e) {
+      setError(`Not cancelled: ${(e as Error).message}`)
+      return false
+    }
+  }, [jobId])
+
+  return { start, starting, cancel, canCancel: jobId !== null, cancelled, busy: starting || jobId !== null, message, offline, error, result, reused }
 }

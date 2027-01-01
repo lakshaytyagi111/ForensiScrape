@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import api from '../services/api'
 import { Button } from './ui/button'
@@ -26,6 +26,8 @@ type Details = Limits & {
   }[]
   /** How many are left out of `pages`, because they were hidden or deleted */
   removed_pages: number
+  /** Users who may read its crawled pages, because their request was approved */
+  readers: { id: number; username: string }[]
   links_to: LinkedSite[]
   linked_by: LinkedSite[]
 }
@@ -50,6 +52,7 @@ export default function CrawlerSite({ id, onChanged }: { id: number; onChanged: 
   const [site, setSite] = useState<Details | null>(null)
   const [saved, setSaved] = useState<Details | null>(null) // without the edits in the form
   const [message, setMessage] = useState('')
+  const status = useRef<HTMLSpanElement>(null)
 
   useEffect(() => {
     api
@@ -85,6 +88,12 @@ export default function CrawlerSite({ id, onChanged }: { id: number; onChanged: 
       site,
       'Saved'
     )
+  }
+
+  const removeReader = async (reader: number, name: string) => {
+    if (!window.confirm(`${name} can then not read the crawled pages of this site any more, also not in the chat. The crawl goes on. Continue?`)) return
+    await run(() => api.del(`/api/admin/crawler/sites/${id}/readers/${reader}`), saved, `${name} cannot read its pages any more`)
+    status.current?.focus() // the button is gone
   }
 
   return (
@@ -136,7 +145,7 @@ export default function CrawlerSite({ id, onChanged }: { id: number; onChanged: 
               Crawl again
             </Button>
           )}
-          <span role="status">{message}</span>
+          <span ref={status} role="status" tabIndex={-1} className="outline-none">{message}</span>
         </div>
       </form>
 
@@ -162,6 +171,21 @@ export default function CrawlerSite({ id, onChanged }: { id: number; onChanged: 
           <p className="text-xs text-muted-foreground">Not listed: {site.removed_pages} hidden or deleted {site.removed_pages === 1 ? 'page' : 'pages'}</p>
         )}
       </div>
+
+      {site.readers.length > 0 && (
+        <div>
+          <h3 className="mb-1 font-medium">Who can read its crawled pages</h3>
+          <p className="text-xs text-muted-foreground">They asked for the crawl in the chat. The administrator who approved the site first can read them anyway.</p>
+          <ul className="mt-2 space-y-1">
+            {site.readers.map(({ id: reader, username }) => (
+              <li key={reader} className="flex flex-wrap items-center gap-3">
+                {username}
+                <Button size="sm" type="button" variant="outline" onClick={() => removeReader(reader, username)}>Take access away<span className="sr-only">: {username}</span></Button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
 
       <div className="grid gap-4 sm:grid-cols-2">
         <Links title="Links to" sites={site.links_to} />

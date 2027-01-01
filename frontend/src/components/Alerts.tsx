@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Bell, X } from 'lucide-react'
 import type { useAlerts } from '../hooks/useAlerts'
-import { countOf, markFailuresSeen, refreshAlerts } from '../services/alerts'
+import { countOf, markFailuresSeen, refreshAlerts, type Alerts } from '../services/alerts'
 import AppLink from './AppLink'
 import CopyButton from './CopyButton'
 import LoadFailed from './LoadFailed'
@@ -10,6 +10,8 @@ import { Button } from './ui/button'
 type State = ReturnType<typeof useAlerts>
 
 const time = (seconds: number) => new Date(seconds * 1000).toLocaleString()
+
+const begin = ({ key, since }: Alerts['system'][number]) => since !== null && `${key === 'pages_expire' ? 'from' : 'since'} ${time(since)}`
 
 /** Problems of the system, on every page and until they are over */
 export function AlertBanner({ alerts, unreachable, torBack }: State) {
@@ -22,7 +24,7 @@ export function AlertBanner({ alerts, unreachable, torBack }: State) {
       ) : (
         lines.map(problem => (
           <p key={problem.key} className={PROBLEM}>
-            {problem.message}{problem.since !== null && ` (since ${time(problem.since)})`} <ProblemLink of={problem.key} />
+            {problem.message}{problem.since !== null && ` (${begin(problem)})`} <ProblemLink of={problem.key} />
           </p>
         ))
       )}
@@ -34,8 +36,10 @@ const PROBLEM = 'border-b bg-amber-50 px-4 py-2 text-amber-950 dark:bg-amber-950
 
 function ProblemLink({ of }: { of: string }) {
   if (of === 'tor_down') return <AppLink className="underline" href="/docs/using/alerts">What this means</AppLink>
+  if (of === 'pages_expire') return <AppLink className="underline" href="/my-scraps">Open your pages</AppLink>
   if (of === 'blocklist_missing') return <AppLink className="underline" href="/crawler">Open the crawler page to load it</AppLink>
   if (of === 'pages_reported') return <AppLink className="underline" href="/admin/pages">Open hidden pages</AppLink>
+  if (of === 'crawl_requests') return <AppLink className="underline" href="/admin/requests">Open the crawl requests</AppLink>
   if (of === 'crawler_paused') return <AppLink className="underline" href="/crawler">Open the crawler</AppLink>
   if (of === 'agents') return <AppLink className="underline" href="/agents">Open the agents</AppLink>
   return null
@@ -112,7 +116,7 @@ export function AlertBell({ alerts, error, unreachable }: State) {
               {alerts.system.map(problem => (
                 <p key={problem.key}>
                   {problem.message} <ProblemLink of={problem.key} />
-                  {problem.since !== null && <span className="block text-xs text-muted-foreground">Since {time(problem.since)}</span>}
+                  {problem.since !== null && <span className="block text-xs text-muted-foreground">{begin(problem)}</span>}
                 </p>
               ))}
             </section>
@@ -125,6 +129,18 @@ export function AlertBell({ alerts, error, unreachable }: State) {
                 {alerts.watches} new {alerts.watches === 1 ? 'result' : 'results'}.{' '}
                 <AppLink className="underline" href="/investigator?tab=watches">Open the watches</AppLink>
               </p>
+            </section>
+          )}
+
+          {alerts && alerts.requests.length > 0 && (
+            <section className="space-y-2">
+              <h3 className="font-medium">Your crawl requests</h3>
+              {alerts.requests.map(request => (
+                <p key={request.id}>
+                  Your crawl request{request.host && <> for {request.host}</>} was {request.status}.{' '}
+                  <AppLink className="underline" href={`/investigator?chat=${request.chat_id}`}>Open the chat</AppLink>
+                </p>
+              ))}
             </section>
           )}
 

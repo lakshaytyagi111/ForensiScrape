@@ -1,6 +1,7 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { NAMES, isActive } from '../services/agents'
 import api from '../services/api'
+import { refusal } from '../services/limits'
 import { Button } from './ui/button'
 import SaveToCase from './SaveToCase'
 import { Decide, Details, Proposal, type Output } from './Proposals'
@@ -10,6 +11,7 @@ type Action = { type: 'scrape' | 'watch'; value: string }
 export type Reply = { answer: string; findings: Finding[]; not_found: string; warnings?: string[]; actions?: Action[] }
 export type Turn = {
   id: number
+  created_at: number
   agent: string
   question: string
   status: string
@@ -35,8 +37,15 @@ const LOOKUPS: Record<string, string> = {
   compare_pages: 'Compared pages',
 }
 
+type Props = {
+  turn: Turn
+  onChange: () => void
+  /** Makes a card for this address, which the user must confirm. Missing if that is not allowed here */
+  onScrape?: (url: string) => Promise<void>
+}
+
 /** Answers and quotes can hold text of strangers: shown as text only, links lead only to our own pages */
-export default function ChatTurn({ turn, onChange }: { turn: Turn; onChange: () => void }) {
+export default function ChatTurn({ turn, onChange, onScrape }: Props) {
   const steps = turn.steps?.filter(s => LOOKUPS[s.kind]) ?? []
   const lines = steps.map((s, i) => <p key={i} className="break-words">{LOOKUPS[s.kind]} {s.detail}</p>)
   return (
@@ -57,7 +66,7 @@ export default function ChatTurn({ turn, onChange }: { turn: Turn; onChange: () 
       {turn.output && turn.agent === 'investigator' && (
         <div className="max-w-[95%] space-y-3">
           <Answer output={turn.output as Reply} />
-          <Actions id={turn.id} actions={(turn.output as Reply).actions ?? []} />
+          <Actions id={turn.id} actions={(turn.output as Reply).actions ?? []} onScrape={onScrape} />
           {steps.length > 0 && (
             <details className="text-xs text-muted-foreground">
               <summary className="cursor-pointer">{steps.length} lookup(s)</summary>
@@ -122,8 +131,21 @@ function AgentProposal({ turn, onChange }: { turn: Turn; onChange: () => void })
   )
 }
 
-function Actions({ id, actions }: { id: number; actions: Action[] }) {
+function Actions({ id, actions, onScrape }: { id: number; actions: Action[]; onScrape: Props['onScrape'] }) {
   const [message, setMessage] = useState<string | null>(null)
+  const busy = useRef(false)
+
+  const scrape = async (url: string) => {
+    if (!onScrape || busy.current) return
+    busy.current = true
+    setMessage(null)
+    try {
+      await onScrape(url)
+    } catch (e) {
+      setMessage(refusal(e))
+    }
+    busy.current = false
+  }
 
   const watch = async (value: string) => {
     try {
@@ -140,6 +162,10 @@ function Actions({ id, actions }: { id: number; actions: Action[] }) {
         {actions.map(a => a.type === 'watch' ? (
           <Button key={a.value} size="sm" variant="secondary" title={a.value} onClick={() => watch(a.value)}>
             Watch {short(a.value)}
+          </Button>
+        ) : onScrape ? (
+          <Button key={a.value} size="sm" variant="secondary" title={a.value} onClick={() => scrape(a.value)}>
+            Scrape {short(a.value.replace('http://', ''))}…
           </Button>
         ) : (
           <a key={a.value} title={a.value} href={`/scrap?url=${encodeURIComponent(a.value)}`} className="inline-flex h-8 items-center rounded-md bg-secondary px-3 text-xs text-secondary-foreground">

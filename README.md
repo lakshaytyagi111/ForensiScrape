@@ -25,8 +25,7 @@ People who are allowed to look into such sites as part of their work: security t
 - It does not prove who runs a site. Similar pages and matching accounts can have harmless reasons
 - The chat can be wrong. It was measured on a few made-up pages only
 - Known abuse sites are blocked only after an administrator loads the list, and no list is complete
-- Saved pages, chats and cases are stored unencrypted, and nothing is deleted after a certain time
-- Accounts can be deactivated but not deleted yet
+- Saved pages, chats and cases are stored unencrypted. Nothing is deleted by itself, unless an administrator sets how long to keep it
 - Running it on a server is untested. Do not put it on the internet yet
 - It has run on Windows. Linux is less tested, and the installation with Docker is new: nobody has used it with real data yet
 

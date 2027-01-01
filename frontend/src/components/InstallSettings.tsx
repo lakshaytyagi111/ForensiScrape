@@ -3,12 +3,14 @@ import type { FormEvent, ReactNode } from 'react'
 import { useLoad } from '../hooks/useLoad'
 import ErrorPage from '../pages/ErrorPage'
 import { ApiError } from '../services/api'
-import { changesOf, getSettings, PUBLIC_NOTE, saveSettings } from '../services/installSettings'
-import type { Settings } from '../services/installSettings'
+import { changesOf, getSettings, PUBLIC_NOTE, saveSettings, shorterPeriod } from '../services/installSettings'
+import type { Settings, Shorter, WhoMay } from '../services/installSettings'
 import { draftsOf, valuesOf } from '../services/limits'
 import type { LimitName, LimitValue } from '../services/limits'
+import { pagesText } from '../services/removedPages'
 import { askBeforeLeaving } from '../services/unsaved'
 import AppLink from './AppLink'
+import ConfirmDialog from './ConfirmDialog'
 import LimitFields from './LimitFields'
 import LoadFailed from './LoadFailed'
 import TextField from './TextField'
@@ -23,7 +25,12 @@ export default function InstallSettings() {
   return <Form initial={data} />
 }
 
+/** An empty field switches it off */
+const days = (text: string) => (text.trim() ? Number(text) : null)
+const entries = (n: number) => (n === 1 ? '1 entry' : `${n.toLocaleString()} entries`)
+
 function Form({ initial }: { initial: Settings }) {
+  const [openedAt] = useState(() => Date.now())
   const [saved, setSaved] = useState(initial)
   const [draft, setDraft] = useState(initial)
   const [limits, setLimits] = useState(() => draftsOf(initial))
@@ -31,6 +38,8 @@ function Form({ initial }: { initial: Settings }) {
   const [error, setError] = useState<string | null>(null)
   const [missing, setMissing] = useState(false)
   const [busy, setBusy] = useState(false)
+  /** The changes that were refused, and what they delete. Exactly these are sent again */
+  const [shorter, setShorter] = useState<{ changes: Partial<Settings>; deletes: Shorter } | null>(null)
   const form = useRef<HTMLFormElement>(null)
   const changes = changesOf(saved, { ...draft, ...(valuesOf(limits) as Record<LimitName, LimitValue>) }) // nobody can choose "default" here
   const dirty = Object.keys(changes).length > 0
@@ -41,6 +50,13 @@ function Form({ initial }: { initial: Settings }) {
     setMessage(null)
   }
 
+  const show = (now: Settings) => {
+    setSaved(now)
+    setDraft(now)
+    setLimits(draftsOf(now))
+    setMessage('Saved')
+  }
+
   const submit = async (e: FormEvent) => {
     e.preventDefault()
     if (busy) return
@@ -49,12 +65,10 @@ function Form({ initial }: { initial: Settings }) {
     if (!dirty) return setMessage('Nothing has changed')
     setBusy(true)
     try {
-      const now = await saveSettings(changes)
-      setSaved(now)
-      setDraft(now)
-      setLimits(draftsOf(now))
-      setMessage('Saved')
+      show(await saveSettings(changes))
     } catch (err) {
+      const deletes = shorterPeriod(err)
+      if (deletes) return setShorter({ changes, deletes })
       const refused = err as ApiError
       setError(refused.code === 'operator_missing'
         ? 'Not saved. While registration is open, the name and contact of the operator are needed, so that people know who runs this installation.'
@@ -122,12 +136,49 @@ function Form({ initial }: { initial: Settings }) {
 
           <section className="space-y-4">
             <div>
+              <h2 className="text-lg font-semibold">Scrape and crawl from the chat</h2>
+              <p className="text-sm text-muted-foreground">
+                Nothing starts before the user confirms the address. Every crawl a user asks for also waits for your approval,
+                under <AppLink className="underline" href="/admin/requests">Crawl requests</AppLink>. This works while the agents are off too.
+              </p>
+            </div>
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <Who label="Who may scrape from the chat" value={draft.chat_scrape} onChange={chat_scrape => change({ chat_scrape })} />
+              <Who label="Who may ask for a crawl" value={draft.chat_crawl} onChange={chat_crawl => change({ chat_crawl })} />
+              <TextField label="Most pages in a crawl request of a user" type="number" required min={1} max={10000} step={1} hint="Administrators are not bound by this"
+                value={Number.isNaN(draft.chat_crawl_pages) ? '' : draft.chat_crawl_pages} onChange={text => change({ chat_crawl_pages: text.trim() ? Number(text) : NaN })} />
+            </div>
+          </section>
+
+          <section className="space-y-4">
+            <div>
               <h2 className="text-lg font-semibold">Limits for each user</h2>
               <p className="text-sm text-muted-foreground">
                 These apply to everybody. Under <AppLink className="underline" href="/admin/users">Users</AppLink> you can set other limits for one person.
               </p>
             </div>
             <LimitFields drafts={limits} onChange={drafts => { setLimits(drafts); setMessage(null) }} ceiling={saved.active_scrapes_ceiling} />
+          </section>
+
+          <section className="space-y-4">
+            <div>
+              <h2 className="text-lg font-semibold">Delete old data automatically</h2>
+              <p className="text-sm text-muted-foreground">
+                Off while a field is empty. What is deleted cannot be brought back, except from your backups, which the app does not touch. The{' '}
+                <AppLink className="underline" href="/privacy">privacy page</AppLink> shows both numbers.
+              </p>
+            </div>
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <TextField label="Keep the request log (days)" type="number" min={7} max={3650} step={1} value={draft.keep_logs_days ?? ''}
+                hint="7 to 3650. Empty: for ever. Who opened what, with the IP address. The admin log is always kept" onChange={text => change({ keep_logs_days: days(text) })} />
+              <TextField label="Keep saved pages (days)" type="number" min={30} max={36500} step={1} value={draft.keep_pages_days ?? ''}
+                hint="30 to 36500. Empty: for ever. Pages in a case and hidden pages always stay" onChange={text => change({ keep_pages_days: days(text) })} />
+            </div>
+            {saved.keep_pages_from !== null && (
+              <p className="text-sm">
+                Saved pages older than {saved.keep_pages_days} days are deleted {saved.keep_pages_from * 1000 > openedAt ? 'from' : 'since'} {new Date(saved.keep_pages_from * 1000).toLocaleString()}.
+              </p>
+            )}
           </section>
 
           <div className="space-y-2">
@@ -138,6 +189,25 @@ function Form({ initial }: { initial: Settings }) {
             </div>
           </div>
         </form>
+        {shorter && (
+          <ConfirmDialog title="Delete old data for good?" action="Save and delete" busyText="Saving…" destructive onClose={() => setShorter(null)}
+            onConfirm={async () => {
+              const now = await saveSettings({ ...shorter.changes, confirm_retention: true })
+              setShorter(null)
+              show(now)
+            }}>
+            <p className="rounded-md border-2 border-red-700 p-3 font-bold dark:border-red-400">This cannot be undone. In some countries you must preserve such data. Nothing has been saved yet.</p>
+            {shorter.deletes.logs !== null && (
+              <p>Request log: entries older than {shorter.changes.keep_logs_days} days are deleted, from now on and always. Now that is {entries(shorter.deletes.logs)}. It starts at once.</p>
+            )}
+            {shorter.deletes.pages !== null && (
+              <p>
+                Saved pages of all users: those older than {shorter.changes.keep_pages_days} days are deleted, from now on and always, with everything found in them.
+                Now that is {pagesText(shorter.deletes.pages)}. It starts in 24 hours. Until then, all users see a message and can put pages they need into a case.
+              </p>
+            )}
+          </ConfirmDialog>
+        )}
       </CardContent>
     </Card>
   )
@@ -152,6 +222,20 @@ function Switch({ label, checked, onChange, children }: { label: string; checked
         {label}
       </label>
       <p id={id} className="pl-6 text-muted-foreground">{children}</p>
+    </div>
+  )
+}
+
+function Who({ label, value, onChange }: { label: string; value: WhoMay; onChange: (value: WhoMay) => void }) {
+  const id = useId()
+  return (
+    <div className="space-y-1">
+      <label htmlFor={id} className="text-sm font-medium">{label}</label>
+      <select id={id} value={value} onChange={e => onChange(e.target.value as WhoMay)} className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm">
+        <option value="off">Nobody</option>
+        <option value="admins">Administrators only</option>
+        <option value="everyone">Everyone</option>
+      </select>
     </div>
   )
 }

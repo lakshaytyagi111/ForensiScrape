@@ -3,10 +3,11 @@ import { isThisComputer, loginState, QUESTIONS, setupLink } from './accounts'
 import type { Account } from './accounts'
 
 const account = (part: Partial<Account> = {}): Account => ({
-  id: 2, username: 'anna', email: null, role: 'user', is_active: true, has_password: true, link_expires_at: null, created_at: 0, limits: [], ...part,
+  id: 2, username: 'anna', email: null, role: 'user', is_active: true, has_password: true, deleting: false, link_expires_at: null, created_at: 0, limits: [], ...part,
 })
 
 it('says what is special about a login', () => {
+  expect(loginState(account({ is_active: false, has_password: false, deleting: true }))?.text).toMatch(/^Being deleted/)
   expect(loginState(account(), 100)).toBeNull()
   expect(loginState(account({ is_active: false, has_password: false }), 100)?.text).toBe('Deactivated')
   expect(loginState(account({ has_password: false }), 100)?.text).toContain('Make a setup link')

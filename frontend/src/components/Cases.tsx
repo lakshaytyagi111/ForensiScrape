@@ -15,7 +15,7 @@ type Item = { id: number; created_at: number } & (
   | { kind: 'note'; content: { text: string } }
   | { kind: 'removed'; content: { text: string } } // it used a page that was hidden or deleted
 )
-type Case = { id: number; title: string; notes: string; closed: boolean; hold_at: number | null; items: Item[] }
+type Case = { id: number; title: string; notes: string; closed: boolean; hold_at: number | null; hold_by: string | null; items: Item[] }
 
 const time = (seconds: number) => new Date(seconds * 1000).toLocaleString()
 
@@ -178,7 +178,7 @@ export default function Cases() {
           </div>
           {open.hold_at !== null && (
             <p ref={holdNote} role="note" tabIndex={-1} className="rounded-md border border-yellow-500 p-3">
-              <strong>On hold since {time(open.hold_at)}.</strong> Nothing can be changed or removed. {open.closed ? 'If you open the case again, you can add entries.' : 'You can add entries.'} To
+              <strong>On hold since {time(open.hold_at)}{open.hold_by && `, set by ${open.hold_by}`}.</strong> Nothing can be changed or removed. {open.closed ? 'If you open the case again, you can add entries.' : 'You can add entries.'} To
               lift the hold, ask an administrator and give them the case number: {open.id}.
             </p>
           )}

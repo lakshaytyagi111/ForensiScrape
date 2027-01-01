@@ -30,6 +30,8 @@ full address or content. Ask the person who reported it.
 | Show again | Everybody can open it again. Later reports do not hide it, but you can. This is refused while its site is blocked or on the abuse list |
 | Delete for good | See below |
 
+If another administrator has decided about a page meanwhile, nothing is changed and you are told.
+
 **Show** above the list changes what is listed: pages to decide, that stay hidden, that were shown again, that are being deleted, or are deleted.
 
 ## Delete for good
@@ -61,10 +63,10 @@ A hold is for a case that must be preserved, for example for a court. The owner 
 While a case is on hold:
 
 - its title, summary and entries cannot be changed or removed, and it cannot be deleted. New entries are possible;
-- **no page that its entries used can be deleted for good.** If you select such a page, nothing is deleted. Copies of a page that are in such a
+- **no page that its entries used can be deleted for good.** The list shows the numbers of these cases. If you select such a page, nothing is deleted. Copies of a page that are in such a
   case stay hidden while the rest is deleted;
 - **its pages can still be hidden.** The entry then shows only that a page was removed, until the page is shown again.
 
-If a hold is set while pages are waiting to be deleted, those of the case are kept and return to **Stay hidden**.
+The owner's account cannot be deleted either. If a hold is set while pages are waiting to be deleted, those of the case are kept and return to **Stay hidden**.
 
 A hold is not a forensic seal: whoever runs the server can still change its database.

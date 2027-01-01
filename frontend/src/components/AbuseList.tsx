@@ -1,15 +1,24 @@
 import { useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import api from '../services/api'
+import ConfirmDialog from './ConfirmDialog'
 import { Button } from './ui/button'
 import { Card, CardContent } from './ui/card'
 
-export type ListState = { entries: number; ahmia: number; uploaded: number; updated_at: number | null; updating: boolean; problem: string | null }
+export type ListState = { entries: number; ahmia: number; uploaded: number; updated_at: number | null; updating: boolean; problem: string | null; onion_refused: boolean }
 
 const MAX_MB = 15 // the server takes 16, and the text grows a little on the way
 
 /** The list of onion sites that are never opened: from Ahmia, from a file, or both */
-export default function AbuseList({ list, onLoad, onUploaded }: { list: ListState; onLoad: () => void; onUploaded: () => Promise<unknown> }) {
+export default function AbuseList({ list, onLoad, onChanged }: { list: ListState; onLoad: () => void; onChanged: () => Promise<unknown> }) {
+  const [removing, setRemoving] = useState(false)
+  const [removed, setRemoved] = useState('')
+  const remove = async () => {
+    const left: ListState = (await api.del('/api/admin/crawler/blocklist/upload')).data
+    await onChanged()
+    setRemoving(false)
+    setRemoved(`The uploaded list is removed.${left.onion_refused ? ' No list is left, so no onion site is opened until you load one.' : ''}`)
+  }
   const parts = [
     list.ahmia > 0 && `${list.ahmia.toLocaleString()} from Ahmia${list.updated_at ? `, loaded ${new Date(list.updated_at * 1000).toLocaleString()}` : ''}`,
     list.uploaded > 0 && `${list.uploaded.toLocaleString()} from an uploaded file`,
@@ -30,8 +39,19 @@ export default function AbuseList({ list, onLoad, onUploaded }: { list: ListStat
         </div>
         <details>
           <summary className="cursor-pointer text-muted-foreground">Upload a list of your own</summary>
-          <Upload onUploaded={onUploaded} />
+          <Upload onUploaded={() => { setRemoved(''); return onChanged() }} />
         </details>
+        {list.uploaded > 0 && <Button size="sm" variant="outline" onClick={() => setRemoving(true)}>Remove the uploaded list…</Button>}
+        <p role="status" className="empty:hidden">{removed}</p>
+        {removing && (
+          <ConfirmDialog title="Remove the uploaded list?" action="Remove" busyText="Removing…" destructive onConfirm={remove} onClose={() => setRemoving(false)}>
+            <p>
+              Its {list.uploaded.toLocaleString()} entries are not blocked any more, except those that Ahmia lists too.
+              {list.ahmia === 0 && <strong> No other list is loaded. The app then opens no onion site, or opens them unchecked, depending on your settings.</strong>}
+            </p>
+            <p>Pages that were hidden because of it stay hidden. The list from Ahmia stays.</p>
+          </ConfirmDialog>
+        )}
       </CardContent>
     </Card>
   )

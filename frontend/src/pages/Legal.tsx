@@ -21,6 +21,10 @@ export default function Legal({ page }: { page: 'policy' | 'privacy' }) {
     ['Contact for abuse reports', show(about?.abuse_contact)],
     ['Purpose', show(about?.purpose)],
   ]
+  if (page === 'privacy') {
+    const kept = (days?: number | null) => (about ? (days ? `deleted after ${days} days` : 'no automatic deletion') : show())
+    rows.push(['Request log', kept(about?.keep_logs_days)], ['Saved pages', about?.keep_pages_days ? `${kept(about.keep_pages_days)}, except pages in a case and hidden pages` : kept(about?.keep_pages_days)])
+  }
   return (
     <div className="mx-auto max-w-3xl">
       <section aria-label="About this installation" className="mb-8 space-y-3 rounded-md border p-4 text-sm">
